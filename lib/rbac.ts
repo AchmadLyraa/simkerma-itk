@@ -1,5 +1,6 @@
 import { getCurrentUser } from '@/app/actions/auth'
 import { prisma } from '@/lib/prisma'
+import { canInputRole, canValidateRole } from '@/lib/roles'
 
 export async function requireScope() {
   const session = await getCurrentUser()
@@ -15,6 +16,13 @@ export function isAdmin(role: string) {
   return role === 'SUPER_ADMIN'
 }
 
+export function canInputCooperation(role: string) {
+  return canInputRole(role)
+}
+
+export function canValidateDocument(role: string) {
+  return canValidateRole(role)
+}
 export function canApprove(role: string, status: string) {
   return (role === 'PENGELOLA_JURUSAN' && status === 'SUBMITTED_JURUSAN') ||
     (role === 'PENGELOLA_FAKULTAS' && status === 'SUBMITTED_FAKULTAS') ||
