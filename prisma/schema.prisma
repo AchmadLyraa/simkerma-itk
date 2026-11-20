@@ -221,7 +221,16 @@ model CooperationDocument {
   issueDate DateTime? @map("issue_date")
   startDate DateTime? @map("start_date")
   endDate   DateTime? @map("end_date")
-  status    String    @default("active")
+
+  validationStatus ValidationStatus @default(MENUNGGU_VALIDASI) @map("validation_status")
+  validationNote   String?          @map("validation_note")
+  validatedAt      DateTime?        @map("validated_at")
+  validatedById    String?          @map("validated_by")
+  validatedBy      User?            @relation("DocumentValidatedBy", fields: [validatedById], references: [id])
+
+  parentDocumentId String?               @map("parent_document_id")
+  parent           CooperationDocument?  @relation("DocumentParent", fields: [parentDocumentId], references: [id], onDelete: SetNull)
+  children         CooperationDocument[] @relation("DocumentParent")
 
   uploadedById String @map("uploaded_by")
   uploadedBy   User   @relation("DocumentUploadedBy", fields: [uploadedById], references: [id])
@@ -326,6 +335,12 @@ model ActivityDocument {
   fileSize     Int?    @map("file_size")
   documentType String? @map("document_type")
 
+  validationStatus ValidationStatus @default(MENUNGGU_VALIDASI) @map("validation_status")
+  validationNote   String?          @map("validation_note")
+  validatedAt      DateTime?        @map("validated_at")
+  validatedById    String?          @map("validated_by")
+  validatedBy      User?            @relation("ActivityDocValidatedBy", fields: [validatedById], references: [id])
+
   uploadedById String @map("uploaded_by")
   uploadedBy   User   @relation("ActivityDocUploadedBy", fields: [uploadedById], references: [id])
 
@@ -352,6 +367,8 @@ model User {
   cooperationsCreated Cooperation[]          @relation("CooperationCreatedBy")
   documentsUploaded   CooperationDocument[]  @relation("DocumentUploadedBy")
   activityDocsUploaded ActivityDocument[]    @relation("ActivityDocUploadedBy")
+  documentsValidated    CooperationDocument[] @relation("DocumentValidatedBy")
+  activityDocsValidated ActivityDocument[]    @relation("ActivityDocValidatedBy")
   approvalsMade       CooperationApproval[]  @relation("ApprovalActor")
   auditLogs           AuditLog[]
 
@@ -359,6 +376,12 @@ model User {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@map("users")
+}
+
+enum ValidationStatus {
+  MENUNGGU_VALIDASI
+  TERVALIDASI
+  DITOLAK
 }
 
 enum RoleName {

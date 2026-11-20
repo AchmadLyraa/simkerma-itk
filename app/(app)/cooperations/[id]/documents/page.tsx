@@ -19,7 +19,8 @@ import { errorMessage } from '@/lib/error-message'
 const formatDate = (value?: Date | string | null) =>
   value ? new Date(value).toLocaleDateString('id-ID') : '-'
 
-const fields: FormField[] = [
+function buildFields(docs: any[]): FormField[] {
+  return [
   { name: 'title', label: 'Judul dokumen', required: true },
   { name: 'documentType', label: 'Tipe dokumen', options: ['MOU', 'PKS', 'IA'], required: true },
   { name: 'documentNumber', label: 'Nomor dokumen' },
@@ -47,7 +48,17 @@ const fields: FormField[] = [
   { name: 'issueDate', label: 'Tanggal terbit', type: 'date' },
   { name: 'startDate', label: 'Tanggal mulai berlaku', type: 'date' },
   { name: 'endDate', label: 'Tanggal berakhir', type: 'date' },
-]
+  {
+    name: 'parentDocumentId',
+    label: 'Dokumen induk (opsional)',
+    helpText: 'PKS mengacu ke MOU. IA mengacu ke MOU atau PKS.',
+    options: docs
+      .filter((d) => d.documentType !== 'IA')
+      .map((d) => ({ label: `${d.documentType}: ${d.title}`, value: d.id })),
+    showIf: (d) => d.documentType === 'PKS' || d.documentType === 'IA',
+  },
+  ]
+}
 
 export default function DocumentsPage({ params }: { params: Promise<{ id: string }> }) {
   const [rows, setRows] = useState<any[]>([])
@@ -90,7 +101,7 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
         description="Dokumen final kerja sama: simpan sebagai link atau unggah file."
         actionLabel="Tambah dokumen"
         error={error}
-        fields={canEdit ? fields : undefined}
+        fields={canEdit ? buildFields(rows) : undefined}
         onSubmit={
           canEdit
             ? async (data, files) => {

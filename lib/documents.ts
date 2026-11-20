@@ -47,6 +47,41 @@ function optionalDate(formData: FormData, name: string) {
   return date
 }
 
+// Aturan induk: MOU tanpa induk; PKS hanya ke MOU; IA ke MOU atau PKS.
+// Induk harus satu kerja sama; tanggal anak tidak boleh keluar dari rentang induk.
+async function checkParentDocument(input: {
+  cooperationId: string
+  documentType: string
+  parentDocumentId?: string
+  startDate?: Date
+  endDate?: Date
+}) {
+  const { documentType, parentDocumentId } = input
+  if (!parentDocumentId) return
+  if (documentType === 'MOU') throw new Error('MOU tidak boleh memiliki dokumen induk')
+
+  const parent = await prisma.cooperationDocument.findUnique({
+    where: { id: parentDocumentId },
+    select: { cooperationId: true, documentType: true, startDate: true, endDate: true },
+  })
+  if (!parent) throw new Error('Dokumen induk tidak ditemukan')
+  if (parent.cooperationId !== input.cooperationId) {
+    throw new Error('Dokumen induk harus berada pada kerja sama yang sama')
+  }
+  if (documentType === 'PKS' && parent.documentType !== 'MOU') {
+    throw new Error('PKS hanya boleh mengacu ke MOU')
+  }
+  if (documentType === 'IA' && parent.documentType === 'IA') {
+    throw new Error('IA hanya boleh mengacu ke MOU atau PKS')
+  }
+  if (input.startDate && parent.startDate && input.startDate < parent.startDate) {
+    throw new Error('Tanggal mulai tidak boleh sebelum tanggal mulai dokumen induk')
+  }
+  if (input.endDate && parent.endDate && input.endDate > parent.endDate) {
+    throw new Error('Tanggal berakhir tidak boleh melewati tanggal berakhir dokumen induk')
+  }
+}
+
 export async function saveCooperationDocument(scope: Scope, formData: FormData) {
   if (!canInputCooperation(String(scope.role))) throw new Error('FORBIDDEN')
   const cooperationId = text(formData, 'cooperationId')
@@ -77,6 +112,15 @@ export async function saveCooperationDocument(scope: Scope, formData: FormData) 
     throw new Error('FORBIDDEN_SCOPE')
   }
 
+  const parentDocumentId = text(formData, 'parentDocumentId') || undefined
+  await checkParentDocument({
+    cooperationId,
+    documentType,
+    parentDocumentId,
+    startDate,
+    endDate,
+  })
+
   let fileUrl: string | undefined
   let filePath: string | undefined
   let mimeType: string | undefined
@@ -106,6 +150,7 @@ export async function saveCooperationDocument(scope: Scope, formData: FormData) 
       cooperationId,
       documentType: documentType as 'MOU' | 'PKS' | 'IA',
       documentNumber: text(formData, 'documentNumber') || undefined,
+      parentDocumentId,
       title,
       documentSource: source,
       fileUrl,

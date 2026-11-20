@@ -18,6 +18,7 @@ export async function getDashboardSummary() {
   const now = new Date()
   const in3 = addMonths(now, CRITICAL_MONTHS)
   const in6 = addMonths(now, WARNING_MONTHS)
+  const notRejected = { validationStatus: { not: 'DITOLAK' as const } }
 
   const [
     partners,
@@ -41,13 +42,17 @@ export async function getDashboardSummary() {
     prisma.cooperation.count(),
     prisma.cooperationActivity.count(),
     prisma.cooperationDocument.count(),
-    prisma.cooperationDocument.count({ where: { endDate: { gt: in6 } } }),
-    prisma.cooperationDocument.count({ where: { endDate: { gt: in3, lte: in6 } } }),
-    prisma.cooperationDocument.count({ where: { endDate: { gte: now, lte: in3 } } }),
-    prisma.cooperationDocument.count({ where: { endDate: { lt: now } } }),
-    prisma.cooperationDocument.count({ where: { endDate: null } }),
+    prisma.cooperationDocument.count({ where: { ...notRejected, endDate: { gt: in6 } } }),
+    prisma.cooperationDocument.count({
+      where: { ...notRejected, endDate: { gt: in3, lte: in6 } },
+    }),
+    prisma.cooperationDocument.count({
+      where: { ...notRejected, endDate: { gte: now, lte: in3 } },
+    }),
+    prisma.cooperationDocument.count({ where: { ...notRejected, endDate: { lt: now } } }),
+    prisma.cooperationDocument.count({ where: { ...notRejected, endDate: null } }),
     prisma.cooperationDocument.findMany({
-      where: { endDate: { gte: now, lte: in6 } },
+      where: { ...notRejected, endDate: { gte: now, lte: in6 } },
       select: {
         id: true,
         title: true,
