@@ -1,0 +1,43 @@
+export const CRITICAL_MONTHS = 3
+export const WARNING_MONTHS = 6
+
+export type ExpiryStatus =
+  | 'KEDALUWARSA'
+  | 'KRITIS'
+  | 'SEGERA_HABIS'
+  | 'AKTIF'
+  | 'TANPA_TANGGAL'
+
+export function addMonths(date: Date, months: number) {
+  const next = new Date(date)
+  next.setMonth(next.getMonth() + months)
+  return next
+}
+
+export function getExpiryStatus(
+  endDate: Date | string | null | undefined,
+  now: Date = new Date(),
+): ExpiryStatus {
+  if (!endDate) return 'TANPA_TANGGAL'
+  const end = new Date(endDate)
+  if (end < now) return 'KEDALUWARSA'
+  if (end <= addMonths(now, CRITICAL_MONTHS)) return 'KRITIS'
+  if (end <= addMonths(now, WARNING_MONTHS)) return 'SEGERA_HABIS'
+  return 'AKTIF'
+}
+
+export const expiryLabel: Record<ExpiryStatus, string> = {
+  KEDALUWARSA: 'Kedaluwarsa',
+  KRITIS: 'Kritis',
+  SEGERA_HABIS: 'Segera habis',
+  AKTIF: 'Aktif',
+  TANPA_TANGGAL: 'Tanpa tanggal',
+}
+
+export const expiryBadgeClass: Record<ExpiryStatus, string> = {
+  KEDALUWARSA: 'bg-slate-200 text-slate-700 ring-slate-300',
+  KRITIS: 'bg-red-50 text-red-700 ring-red-200',
+  SEGERA_HABIS: 'bg-amber-50 text-amber-700 ring-amber-200',
+  AKTIF: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+  TANPA_TANGGAL: 'bg-slate-100 text-slate-600 ring-slate-200',
+}

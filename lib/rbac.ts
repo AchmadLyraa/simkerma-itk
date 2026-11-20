@@ -23,12 +23,6 @@ export function canInputCooperation(role: string) {
 export function canValidateDocument(role: string) {
   return canValidateRole(role)
 }
-export function canApprove(role: string, status: string) {
-  return (role === 'PENGELOLA_JURUSAN' && status === 'SUBMITTED_JURUSAN') ||
-    (role === 'PENGELOLA_FAKULTAS' && status === 'SUBMITTED_FAKULTAS') ||
-    (role === 'PENGELOLA_INSTITUT' && status === 'SUBMITTED_INSTITUT') ||
-    (isAdmin(role) && status.startsWith('SUBMITTED_'))
-}
 
 export async function scopedOrganizationalUnitIds(scope: Awaited<ReturnType<typeof requireScope>>) {
   if (isAdmin(scope.role)) return undefined

@@ -7,51 +7,52 @@ import {
   getCooperationById,
   getCooperationRegions,
   getTridharmaCategories,
-  reopenCooperation,
-  submitForApproval,
   updateCooperation,
 } from '@/app/actions/cooperations'
 import { getScopedOrganizationalUnits } from '@/app/actions/organizational-units'
 import { listCooperationDocuments } from '@/app/actions/documents'
 import { ActionModal, DataTable, EmptyState, ModulePage, type FormField } from '@/components/module-page'
-import { errorMessage } from '@/lib/error-message'
 import { DocumentLink } from '@/components/document-link'
 import { CalendarCheck, ChevronRight, FileText } from 'lucide-react'
 
-
 const statusLabel: Record<string, string> = {
-  DRAFT: 'Draft',
-  SUBMITTED_JURUSAN: 'Menunggu approval jurusan',
-  SUBMITTED_FAKULTAS: 'Menunggu approval fakultas',
-  SUBMITTED_INSTITUT: 'Menunggu approval institut',
-  APPROVED: 'Disetujui',
-  LOCKED: 'Terkunci',
-  REJECTED: 'Ditolak',
+  APPROVED: 'Aktif',
 }
 
-const formatDateTime = (value: Date | string) => new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
-const formatDate = (value?: Date | string | null) => (value ? new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium' }).format(new Date(value)) : '-')
-const toInputDate = (value?: Date | string | null) => (value ? new Date(value).toISOString().slice(0, 10) : '')
+const formatDate = (value?: Date | string | null) =>
+  value ? new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium' }).format(new Date(value)) : '-'
+const toInputDate = (value?: Date | string | null) =>
+  value ? new Date(value).toISOString().slice(0, 10) : ''
 
 function Info({ label, children }: { label: string; children: React.ReactNode }) {
-  return <div><p className="text-xs text-slate-500">{label}</p><p className="mt-1 text-sm font-medium">{children || '-'}</p></div>
+  return (
+    <div>
+      <p className="text-xs text-slate-500">{label}</p>
+      <p className="mt-1 text-sm font-medium">{children || '-'}</p>
+    </div>
+  )
 }
 
 export default function CooperationDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const [row, setRow] = useState<any>(null)
   const [error, setError] = useState<string | null>(null)
   const router = useRouter()
-  const [modal, setModal] = useState<'submit' | 'edit' | 'reopen' | 'delete' | null>(null)
+  const [modal, setModal] = useState<'edit' | 'delete' | null>(null)
   const [units, setUnits] = useState<any[]>([])
   const [regions, setRegions] = useState<any[]>([])
   const [tridharma, setTridharma] = useState<any[]>([])
   const [docs, setDocs] = useState<any[]>([])
 
   const load = (id: string) => {
-    listCooperationDocuments(id).then(setDocs).catch(() => setDocs([]))
+    listCooperationDocuments(id)
+      .then(setDocs)
+      .catch(() => setDocs([]))
     return getCooperationById(id)
-      .then((data) => { setRow(data); setError(null) })
-      .catch(() => setError('Kerja sama tidak ditemukan atau di luar scope Anda.'))
+      .then((data) => {
+        setRow(data)
+        setError(null)
+      })
+      .catch(() => setError('Kerja sama tidak ditemukan.'))
   }
 
   useEffect(() => {
@@ -63,20 +64,41 @@ export default function CooperationDetailPage({ params }: { params: Promise<{ id
 
   const editFields: FormField[] = [
     { name: 'name', label: 'Nama kerja sama', required: true },
-    { name: 'regionId', label: 'Wilayah (kosongkan jika tidak diubah)', options: regions.map((x) => ({ label: x.name, value: x.id })) },
+    {
+      name: 'regionId',
+      label: 'Wilayah (kosongkan jika tidak diubah)',
+      options: regions.map((x) => ({ label: x.name, value: x.id })),
+    },
     { name: 'startDate', label: 'Tanggal mulai', type: 'date' },
     { name: 'endDate', label: 'Tanggal berakhir', type: 'date' },
     { name: 'cpDiPks', label: 'Kontak di PKS' },
     { name: 'benefit', label: 'Manfaat', type: 'textarea' },
     { name: 'notes', label: 'Catatan', type: 'textarea' },
-    { name: 'studyProgramIds', label: 'Program studi terlibat', multiple: true, options: units.filter((x) => x.type === 'STUDY_PROGRAM').map((x) => ({ label: x.name, value: x.id })) },
-    { name: 'tridharmaCategoryIds', label: 'Kategori tridharma', multiple: true, options: tridharma.map((x) => ({ label: x.name, value: x.id })) },
+    {
+      name: 'studyProgramIds',
+      label: 'Program studi terlibat',
+      multiple: true,
+      options: units
+        .filter((x) => x.type === 'STUDY_PROGRAM')
+        .map((x) => ({ label: x.name, value: x.id })),
+    },
+    {
+      name: 'tridharmaCategoryIds',
+      label: 'Kategori tridharma',
+      multiple: true,
+      options: tridharma.map((x) => ({ label: x.name, value: x.id })),
+    },
   ]
 
   return (
     <>
-      <ModulePage title={row?.name ?? 'Detail kerja sama'} description="Ringkasan, approval, dokumen, dan realisasi kerja sama.">
-        {error && <p className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      <ModulePage
+        title={row?.name ?? 'Detail kerja sama'}
+        description="Ringkasan, dokumen, dan kegiatan kerja sama."
+      >
+        {error && (
+          <p className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
+        )}
         {row && (
           <>
             <div className="grid gap-4 sm:grid-cols-3">
@@ -97,7 +119,7 @@ export default function CooperationDetailPage({ params }: { params: Promise<{ id
                   </p>
                 </div>
                 <span className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-[#087f72]">
-                  Kelola dokumen
+                  Lihat dokumen
                   <ChevronRight size={16} className="transition group-hover:translate-x-0.5" />
                 </span>
               </Link>
@@ -119,25 +141,22 @@ export default function CooperationDetailPage({ params }: { params: Promise<{ id
                   </p>
                 </div>
                 <span className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-[#087f72]">
-                  Kelola kegiatan
+                  Lihat kegiatan
                   <ChevronRight size={16} className="transition group-hover:translate-x-0.5" />
                 </span>
-              </Link>              <div className="rounded-xl border bg-white p-5">
+              </Link>
+
+              <div className="rounded-xl border bg-white p-5">
                 <p className="text-xs text-slate-500">Status</p>
                 <p className="mt-2 font-bold">{statusLabel[row.status] ?? row.status}</p>
-                {row.status === 'DRAFT' && (
+                {row.canEdit ? (
                   <div className="mt-4 flex flex-wrap gap-2">
-                    <button onClick={() => setModal('edit')} className="rounded-lg border px-4 py-2 text-sm font-semibold">Ubah</button>
-                    <button onClick={() => setModal('submit')} className="rounded-lg bg-[#087f72] px-4 py-2 text-sm font-semibold text-white">Ajukan untuk approval</button>
-                  </div>
-                )}
-                {row.status === 'REJECTED' && (
-                  <div className="mt-4">
-                    <button onClick={() => setModal('reopen')} className="rounded-lg bg-[#087f72] px-4 py-2 text-sm font-semibold text-white">Kembalikan ke draft</button>
-                  </div>
-                )}
-                {(row.status === 'DRAFT' || row.status === 'REJECTED') && (
-                  <div className="mt-3">
+                    <button
+                      onClick={() => setModal('edit')}
+                      className="rounded-lg border px-4 py-2 text-sm font-semibold"
+                    >
+                      Ubah
+                    </button>
                     <button
                       onClick={() => setModal('delete')}
                       className="rounded-lg border border-red-300 px-4 py-2 text-sm font-semibold text-red-600"
@@ -145,6 +164,8 @@ export default function CooperationDetailPage({ params }: { params: Promise<{ id
                       Hapus kerja sama
                     </button>
                   </div>
+                ) : (
+                  <p className="mt-4 text-xs text-slate-400">Hanya lihat</p>
                 )}
               </div>
             </div>
@@ -154,8 +175,12 @@ export default function CooperationDetailPage({ params }: { params: Promise<{ id
               <Info label="Wilayah">{row.region?.name}</Info>
               <Info label="Periode">{`${formatDate(row.startDate)} – ${formatDate(row.endDate)}`}</Info>
               <Info label="Kontak di PKS">{row.cpDiPks}</Info>
-              <Info label="Program studi terlibat">{row.studyPrograms.map((p: any) => p.organizationalUnit.name).join(', ')}</Info>
-              <Info label="Kategori tridharma">{row.tridharmaCategories.map((t: any) => t.tridharmaCategory.name).join(', ')}</Info>
+              <Info label="Program studi terlibat">
+                {row.studyPrograms.map((p: any) => p.organizationalUnit.name).join(', ')}
+              </Info>
+              <Info label="Kategori tridharma">
+                {row.tridharmaCategories.map((t: any) => t.tridharmaCategory.name).join(', ')}
+              </Info>
               <Info label="Manfaat">{row.benefit}</Info>
               <Info label="Catatan">{row.notes}</Info>
             </div>
@@ -172,43 +197,13 @@ export default function CooperationDetailPage({ params }: { params: Promise<{ id
                 }))}
               />
             ) : (
-              <EmptyState text="Belum ada dokumen. Tambahkan lewat Kelola dokumen." />
-            )}
-            <h2 className="mb-3 mt-8 text-lg font-bold">Histori approval</h2>
-            {row.approvals.length > 0 ? (
-              <DataTable
-                columns={['Waktu', 'Aksi', 'Oleh', 'Catatan']}
-                rows={row.approvals.map((a: any) => ({
-                  Waktu: formatDateTime(a.createdAt),
-                  Aksi: a.action === 'approved' ? 'Disetujui' : 'Ditolak',
-                  Oleh: a.approvedBy?.name ?? '-',
-                  Catatan: a.note ?? '-',
-                }))}
-              />
-            ) : (
-              <EmptyState text="Belum ada histori approval." />
+              <EmptyState text="Belum ada dokumen." />
             )}
           </>
         )}
         {!row && !error && <p className="text-sm text-slate-500">Memuat...</p>}
       </ModulePage>
 
-      {modal === 'submit' && row && (
-        <ActionModal
-          title="Ajukan kerja sama ini untuk approval?"
-          submitLabel="Ajukan"
-          onSubmit={async () => { const r = await submitForApproval(row.id); await load(row.id); return r }}
-          onClose={() => setModal(null)}
-        />
-      )}
-      {modal === 'reopen' && row && (
-        <ActionModal
-          title="Kembalikan kerja sama ini ke draft agar bisa diubah dan diajukan ulang?"
-          submitLabel="Kembalikan"
-          onSubmit={async () => { const r = await reopenCooperation(row.id); await load(row.id); return r }}
-          onClose={() => setModal(null)}
-        />
-      )}
       {modal === 'delete' && row && (
         <ActionModal
           title={`Hapus kerja sama "${row.name}"?`}
@@ -216,7 +211,8 @@ export default function CooperationDetailPage({ params }: { params: Promise<{ id
           fields={[
             {
               name: 'info',
-              label: 'Dokumen, kegiatan, peserta, dan histori approval kerja sama ini ikut terhapus. Tindakan ini tidak dapat dibatalkan.',
+              label:
+                'Dokumen, kegiatan, dan peserta kerja sama ini ikut terhapus. Tindakan ini tidak dapat dibatalkan.',
               disabled: true,
             },
           ]}
@@ -241,7 +237,9 @@ export default function CooperationDetailPage({ params }: { params: Promise<{ id
             benefit: row.benefit ?? '',
             notes: row.notes ?? '',
             studyProgramIds: row.studyPrograms.map((p: any) => p.organizationalUnitId).join(','),
-            tridharmaCategoryIds: row.tridharmaCategories.map((t: any) => t.tridharmaCategoryId).join(','),
+            tridharmaCategoryIds: row.tridharmaCategories
+              .map((t: any) => t.tridharmaCategoryId)
+              .join(','),
           }}
           onSubmit={async (d) => {
             const r = await updateCooperation(row.id, {
@@ -253,7 +251,9 @@ export default function CooperationDetailPage({ params }: { params: Promise<{ id
               benefit: d.benefit,
               notes: d.notes,
               studyProgramIds: d.studyProgramIds ? d.studyProgramIds.split(',') : [],
-              tridharmaCategoryIds: d.tridharmaCategoryIds ? d.tridharmaCategoryIds.split(',') : [],
+              tridharmaCategoryIds: d.tridharmaCategoryIds
+                ? d.tridharmaCategoryIds.split(',')
+                : [],
             })
             await load(row.id)
             return r

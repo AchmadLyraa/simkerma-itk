@@ -1,39 +1,147 @@
 'use server'
 
 import { prisma } from '@/lib/prisma'
-import { requireScope, scopedOrganizationalUnitIds } from '@/lib/rbac'
+import { requireScope } from '@/lib/rbac'
+import { CRITICAL_MONTHS, WARNING_MONTHS, addMonths } from '@/lib/document-status'
 
+type NameRow = { id: string; name: string }
+type CountRow = { id: string; count: number }
+
+function withNames(names: NameRow[], counts: CountRow[]) {
+  const nameById = new Map(names.map((n) => [n.id, n.name]))
+  return counts.map((c) => ({ name: nameById.get(c.id) ?? c.id, count: c.count }))
+}
+
+// Dashboard bersifat global: semua role melihat data seluruh unit.
 export async function getDashboardSummary() {
-  const scope = await requireScope()
-  const ids = await scopedOrganizationalUnitIds(scope)
-  const unitFilter = ids ? { organizationalUnitId: { in: ids } } : {}
-  const cooperationWhere = unitFilter
-  const [partners, cooperations, activities, documents, pending, pendingItems, recentPartners, byYear, byTridharma, byRegion, byCategory, byStudyProgram, expiringSoon] = await Promise.all([
-    prisma.partner.count({ where: { isActive: true, ...unitFilter } }),
-    prisma.cooperation.count({ where: cooperationWhere }),
-    prisma.cooperationActivity.count({ where: unitFilter }),
-    prisma.cooperationDocument.count({ where: { cooperation: cooperationWhere } }),
-    prisma.cooperation.count({ where: { ...cooperationWhere, status: { in: ['SUBMITTED_JURUSAN', 'SUBMITTED_FAKULTAS', 'SUBMITTED_INSTITUT'] } } }),
-    prisma.cooperation.findMany({ where: { ...cooperationWhere, status: { in: ['SUBMITTED_JURUSAN', 'SUBMITTED_FAKULTAS', 'SUBMITTED_INSTITUT'] } }, select: { id: true, name: true, status: true }, orderBy: { updatedAt: 'asc' } }),
-    prisma.partner.findMany({ where: { isActive: true, ...unitFilter }, include: { category: true, contacts: { where: { isPrimary: true }, take: 1 } }, orderBy: { updatedAt: 'desc' }, take: 10 }),
-    prisma.cooperation.findMany({ where: cooperationWhere, select: { startDate: true, createdAt: true } }),
-    prisma.cooperationTridharmaCategory.groupBy({ by: ['tridharmaCategoryId'], where: { cooperation: cooperationWhere }, _count: { _all: true } }),
-    prisma.cooperation.groupBy({ by: ['regionId'], where: cooperationWhere, _count: { _all: true } }),
-    prisma.partner.groupBy({ by: ['categoryId'], where: { isActive: true, ...unitFilter }, _count: { _all: true } }),
-    prisma.cooperationStudyProgram.groupBy({ by: ['organizationalUnitId'], where: { cooperation: cooperationWhere }, _count: { _all: true } }),
-    prisma.cooperation.findMany({ where: { ...cooperationWhere, endDate: { gte: new Date(), lte: new Date(Date.now() + 1000 * 60 * 60 * 24 * 90) } }, select: { id: true, name: true, endDate: true }, orderBy: { endDate: 'asc' } }),
+  await requireScope()
+  const now = new Date()
+  const in3 = addMonths(now, CRITICAL_MONTHS)
+  const in6 = addMonths(now, WARNING_MONTHS)
+
+  const [
+    partners,
+    cooperations,
+    activities,
+    documents,
+    docActive,
+    docSoon,
+    docCritical,
+    docExpired,
+    docNoDate,
+    expiringDocuments,
+    recentPartners,
+    yearRows,
+    byTridharma,
+    byRegion,
+    byCategory,
+    byStudyProgram,
+  ] = await Promise.all([
+    prisma.partner.count({ where: { isActive: true } }),
+    prisma.cooperation.count(),
+    prisma.cooperationActivity.count(),
+    prisma.cooperationDocument.count(),
+    prisma.cooperationDocument.count({ where: { endDate: { gt: in6 } } }),
+    prisma.cooperationDocument.count({ where: { endDate: { gt: in3, lte: in6 } } }),
+    prisma.cooperationDocument.count({ where: { endDate: { gte: now, lte: in3 } } }),
+    prisma.cooperationDocument.count({ where: { endDate: { lt: now } } }),
+    prisma.cooperationDocument.count({ where: { endDate: null } }),
+    prisma.cooperationDocument.findMany({
+      where: { endDate: { gte: now, lte: in6 } },
+      select: {
+        id: true,
+        title: true,
+        documentType: true,
+        endDate: true,
+        cooperation: { select: { id: true, name: true } },
+      },
+      orderBy: { endDate: 'asc' },
+      take: 10,
+    }),
+    prisma.partner.findMany({
+      where: { isActive: true },
+      include: {
+        category: true,
+        contacts: { where: { isPrimary: true }, take: 1 },
+      },
+      orderBy: { updatedAt: 'desc' },
+      take: 10,
+    }),
+    prisma.cooperation.findMany({ select: { startDate: true, createdAt: true } }),
+    prisma.cooperationTridharmaCategory.groupBy({
+      by: ['tridharmaCategoryId'],
+      _count: { _all: true },
+    }),
+    prisma.cooperation.groupBy({ by: ['regionId'], _count: { _all: true } }),
+    prisma.partner.groupBy({
+      by: ['categoryId'],
+      where: { isActive: true },
+      _count: { _all: true },
+    }),
+    prisma.cooperationStudyProgram.groupBy({
+      by: ['organizationalUnitId'],
+      _count: { _all: true },
+    }),
   ])
+
+  const regionRows = byRegion.flatMap((r) =>
+    r.regionId ? [{ id: r.regionId, count: r._count._all }] : [],
+  )
+
   const [tridharmaNames, regionNames, categoryNames, programNames] = await Promise.all([
-    prisma.tridharmaCategory.findMany({ where: { id: { in: (byTridharma as any[]).map((x: any) => x.tridharmaCategoryId) } }, select: { id: true, name: true } }),
-    prisma.cooperationRegion.findMany({ where: { id: { in: (byRegion as any[]).flatMap((x: any) => x.regionId ? [x.regionId] : []) } }, select: { id: true, name: true } }),
-    prisma.partnerCategory.findMany({ where: { id: { in: (byCategory as any[]).map((x: any) => x.categoryId) } }, select: { id: true, name: true } }),
-    prisma.organizationalUnit.findMany({ where: { id: { in: (byStudyProgram as any[]).map((x: any) => x.organizationalUnitId) } }, select: { id: true, name: true } }),
+    prisma.tridharmaCategory.findMany({
+      where: { id: { in: byTridharma.map((x) => x.tridharmaCategoryId) } },
+      select: { id: true, name: true },
+    }),
+    prisma.cooperationRegion.findMany({
+      where: { id: { in: regionRows.map((x) => x.id) } },
+      select: { id: true, name: true },
+    }),
+    prisma.partnerCategory.findMany({
+      where: { id: { in: byCategory.map((x) => x.categoryId) } },
+      select: { id: true, name: true },
+    }),
+    prisma.organizationalUnit.findMany({
+      where: { id: { in: byStudyProgram.map((x) => x.organizationalUnitId) } },
+      select: { id: true, name: true },
+    }),
   ])
-  const mapNames = (rows: Array<{ id: string; name: string }>, values: any[]) => values.map((value: any) => ({ name: rows.find((row: { id: string }) => row.id === value.id)?.name ?? value.id, count: value._count._all }))
+
   const yearCounts = new Map<number, number>()
-  for (const row of byYear as Array<{ startDate: Date | null; createdAt: Date }>) {
+  for (const row of yearRows) {
     const year = (row.startDate ?? row.createdAt).getFullYear()
     yearCounts.set(year, (yearCounts.get(year) ?? 0) + 1)
   }
-  return { partners, cooperations, activities, documents, pending, pendingItems, recentPartners, byYear: [...yearCounts.entries()].sort((a, b) => b[0] - a[0]).map(([year, count]) => ({ year, count })), byTridharma: mapNames(tridharmaNames, (byTridharma as any[]).map((x: any) => ({ id: x.tridharmaCategoryId, _count: x._count }))), byRegion: mapNames(regionNames, (byRegion as any[]).filter((row: any) => row.regionId).map((row: any) => ({ id: row.regionId as string, _count: row._count }))), byCategory: mapNames(categoryNames, (byCategory as any[]).map((x: any) => ({ id: x.categoryId, _count: x._count }))), byStudyProgram: mapNames(programNames, (byStudyProgram as any[]).map((x: any) => ({ id: x.organizationalUnitId, _count: x._count }))), expiringSoon }
+
+  return {
+    partners,
+    cooperations,
+    activities,
+    documents,
+    expiry: {
+      active: docActive,
+      soon: docSoon + docCritical,
+      critical: docCritical,
+      expired: docExpired,
+      noDate: docNoDate,
+    },
+    expiringDocuments,
+    recentPartners,
+    byYear: [...yearCounts.entries()]
+      .sort((a, b) => b[0] - a[0])
+      .map(([year, count]) => ({ year, count })),
+    byTridharma: withNames(
+      tridharmaNames,
+      byTridharma.map((x) => ({ id: x.tridharmaCategoryId, count: x._count._all })),
+    ),
+    byRegion: withNames(regionNames, regionRows),
+    byCategory: withNames(
+      categoryNames,
+      byCategory.map((x) => ({ id: x.categoryId, count: x._count._all })),
+    ),
+    byStudyProgram: withNames(
+      programNames,
+      byStudyProgram.map((x) => ({ id: x.organizationalUnitId, count: x._count._all })),
+    ),
+  }
 }

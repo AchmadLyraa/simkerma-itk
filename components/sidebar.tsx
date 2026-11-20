@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { Building2, ClipboardCheck, FileText, LayoutDashboard, LogOut, Menu, ShieldCheck, Users, X } from 'lucide-react'
+import { Building2, FileText, LayoutDashboard, LogOut, Menu, ShieldCheck, Users, X } from 'lucide-react'
 import { signOut } from '@/app/actions/auth'
 
 const ALL = [
@@ -14,13 +14,11 @@ const ALL = [
   'PENGELOLA_JURUSAN',
   'PENGELOLA_PRODI',
 ]
-const APPROVERS = ['SUPER_ADMIN', 'PENGELOLA_INSTITUT', 'PENGELOLA_FAKULTAS', 'PENGELOLA_JURUSAN']
 
 const links = [
   { href: '/', label: 'Ringkasan', icon: LayoutDashboard, roles: ALL },
   { href: '/partners', label: 'Mitra & kontak', icon: Users, roles: ALL },
   { href: '/cooperations', label: 'Kerja sama', icon: ShieldCheck, roles: ALL },
-  { href: '/approvals', label: 'Approval', icon: ClipboardCheck, roles: APPROVERS },
   { href: '/organizational-units', label: 'Unit organisasi', icon: Building2, roles: ['SUPER_ADMIN'] },
   { href: '/users', label: 'Pengguna', icon: Users, roles: ['SUPER_ADMIN'] },
   { href: '/audit-logs', label: 'Audit log', icon: FileText, roles: ALL },
