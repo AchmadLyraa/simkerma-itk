@@ -1,8 +1,15 @@
 'use client'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { ActionModal, DataTable, EmptyState, ModulePage } from '@/components/module-page'
+import {
+  ActionModal,
+  DataTable,
+  EmptyState,
+  ModulePage,
+  type FormField,
+} from '@/components/module-page'
 import { DocumentLink } from '@/components/document-link'
+import { getCooperationById } from '@/app/actions/cooperations'
 import {
   deleteCooperationDocument,
   listCooperationDocuments,
@@ -12,14 +19,48 @@ import { errorMessage } from '@/lib/error-message'
 const formatDate = (value?: Date | string | null) =>
   value ? new Date(value).toLocaleDateString('id-ID') : '-'
 
+const fields: FormField[] = [
+  { name: 'title', label: 'Judul dokumen', required: true },
+  { name: 'documentType', label: 'Tipe dokumen', options: ['MOU', 'PKS', 'IA'], required: true },
+  { name: 'documentNumber', label: 'Nomor dokumen' },
+  {
+    name: 'documentSource',
+    label: 'Sumber dokumen',
+    options: [
+      { label: 'Link eksternal', value: 'LINK' },
+      { label: 'Unggah file', value: 'UPLOAD' },
+    ],
+    required: true,
+  },
+  {
+    name: 'fileUrl',
+    label: 'URL dokumen',
+    helpText: 'Contoh: https://drive.google.com/...',
+    showIf: (d) => d.documentSource === 'LINK',
+  },
+  {
+    name: 'file',
+    label: 'File (PDF, Word, PNG, JPG; maksimal 10 MB)',
+    type: 'file',
+    showIf: (d) => d.documentSource === 'UPLOAD',
+  },
+  { name: 'issueDate', label: 'Tanggal terbit', type: 'date' },
+  { name: 'startDate', label: 'Tanggal mulai berlaku', type: 'date' },
+  { name: 'endDate', label: 'Tanggal berakhir', type: 'date' },
+]
+
 export default function DocumentsPage({ params }: { params: Promise<{ id: string }> }) {
   const [rows, setRows] = useState<any[]>([])
   const [id, setId] = useState('')
+  const [canEdit, setCanEdit] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<any>(null)
 
-  const load = (cooperationId: string) =>
-    listCooperationDocuments(cooperationId)
+  const load = (cooperationId: string) => {
+    getCooperationById(cooperationId)
+      .then((c) => setCanEdit(c.canEdit))
+      .catch(() => setCanEdit(false))
+    return listCooperationDocuments(cooperationId)
       .then((data) => {
         setRows(data)
         setError(null)
@@ -28,6 +69,7 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
         setRows([])
         setError(errorMessage(e))
       })
+  }
 
   const done = async (result: unknown) => {
     await load(id)
@@ -45,56 +87,32 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
     <>
       <ModulePage
         title="Dokumen kerja sama"
-        description="Simpan dokumen sebagai link atau unggah file langsung."
+        description="Dokumen final kerja sama: simpan sebagai link atau unggah file."
         actionLabel="Tambah dokumen"
         error={error}
-        fields={[
-          { name: 'title', label: 'Judul dokumen', required: true },
-          { name: 'documentType', label: 'Tipe dokumen', options: ['MOU', 'PKS', 'IA'], required: true },
-          { name: 'documentNumber', label: 'Nomor dokumen' },
-          {
-            name: 'documentSource',
-            label: 'Sumber dokumen',
-            options: [
-              { label: 'Link eksternal', value: 'LINK' },
-              { label: 'Unggah file', value: 'UPLOAD' },
-            ],
-            required: true,
-          },
-          {
-            name: 'fileUrl',
-            label: 'URL dokumen',
-            helpText: 'Contoh: https://drive.google.com/...',
-            showIf: (d) => d.documentSource === 'LINK',
-          },
-          {
-            name: 'file',
-            label: 'File (PDF, Word, PNG, JPG; maksimal 10 MB)',
-            type: 'file',
-            showIf: (d) => d.documentSource === 'UPLOAD',
-          },
-          { name: 'issueDate', label: 'Tanggal terbit', type: 'date' },
-          { name: 'startDate', label: 'Tanggal mulai berlaku', type: 'date' },
-          { name: 'endDate', label: 'Tanggal berakhir', type: 'date' },
-        ]}
-        onSubmit={async (data, files) => {
-          const form = new FormData()
-          form.set('cooperationId', id)
-          for (const [key, value] of Object.entries(data)) form.set(key, value)
-          if (data.documentSource === 'UPLOAD' && files.file) {
-            form.set('file', files.file)
-          }
-          const response = await fetch('/api/documents', {
-            method: 'POST',
-            body: form,
-          })
-          // Sesi berakhir: proxy mengalihkan ke /login sehingga balasannya bukan JSON.
-          const result = await response.json().catch(() => ({
-            ok: false,
-            error: 'Sesi Anda berakhir. Silakan masuk kembali.',
-          }))
-          return done(result)
-        }}
+        fields={canEdit ? fields : undefined}
+        onSubmit={
+          canEdit
+            ? async (data, files) => {
+                const form = new FormData()
+                form.set('cooperationId', id)
+                for (const [key, value] of Object.entries(data)) form.set(key, value)
+                if (data.documentSource === 'UPLOAD' && files.file) {
+                  form.set('file', files.file)
+                }
+                const response = await fetch('/api/documents', {
+                  method: 'POST',
+                  body: form,
+                })
+                // Sesi berakhir: proxy mengalihkan ke /login sehingga balasannya bukan JSON.
+                const result = await response.json().catch(() => ({
+                  ok: false,
+                  error: 'Sesi Anda berakhir. Silakan masuk kembali.',
+                }))
+                return done(result)
+              }
+            : undefined
+        }
       >
         <Link href={`/cooperations/${id}`} className="mb-4 inline-block text-sm font-semibold text-[#087f72]">
           ← Kembali ke detail kerja sama
@@ -111,9 +129,11 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
               Aksi: (
                 <span className="flex gap-3">
                   <DocumentLink id={row.id} />
-                  <button onClick={() => setDeleting(row)} className="font-semibold text-red-600">
-                    Hapus
-                  </button>
+                  {canEdit && (
+                    <button onClick={() => setDeleting(row)} className="font-semibold text-red-600">
+                      Hapus
+                    </button>
+                  )}
                 </span>
               ),
             }))}

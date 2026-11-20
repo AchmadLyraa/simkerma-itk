@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { prisma } from '@/lib/prisma'
 import {
-  ancestorOrganizationalUnitIds,
+  canInputCooperation,
   requireScope,
   scopedOrganizationalUnitIds,
 } from '@/lib/rbac'
@@ -19,14 +19,9 @@ export async function getPartnerCategories() {
 export async function getPartners(includeInactive = false) {
   const scope = await requireScope()
   const ids = await scopedOrganizationalUnitIds(scope)
-  const upIds = await ancestorOrganizationalUnitIds(scope)
+  const canWrite = canInputCooperation(String(scope.role))
   const rows = await prisma.partner.findMany({
-    where: {
-      ...(includeInactive ? {} : { isActive: true }),
-      ...(ids
-        ? { organizationalUnitId: { in: [...ids, ...(upIds ?? [])] } }
-        : {}),
-    },
+    where: includeInactive ? {} : { isActive: true },
     include: {
       category: true,
       contacts: true,
@@ -35,10 +30,10 @@ export async function getPartners(includeInactive = false) {
     },
     orderBy: { updatedAt: 'desc' },
   })
-  // canEdit: hanya mitra milik unit user atau unit di bawahnya.
+  // canEdit: role input DAN mitra milik unit user atau unit di bawahnya.
   return rows.map((row) => ({
     ...row,
-    canEdit: ids ? ids.includes(row.organizationalUnitId) : true,
+    canEdit: canWrite && (ids === undefined || ids.includes(row.organizationalUnitId)),
   }))
 }
 
@@ -58,6 +53,7 @@ export async function addPartner(input: {
 }) {
   return safe(async () => {
     const scope = await requireScope()
+    if (!canInputCooperation(String(scope.role))) throw new Error('FORBIDDEN')
     if (!scope.organizationalUnitId) {
       throw new Error('Akun Anda belum memiliki unit organisasi')
     }
@@ -99,14 +95,13 @@ export async function addPartner(input: {
 
 async function findEditablePartner(id: string) {
   const scope = await requireScope()
-  const ids = await scopedOrganizationalUnitIds(scope)
-  const existing = await prisma.partner.findFirst({
-    where: {
-      id,
-      ...(ids ? { organizationalUnitId: { in: ids } } : {}),
-    },
-  })
+  if (!canInputCooperation(String(scope.role))) throw new Error('FORBIDDEN')
+  const existing = await prisma.partner.findUnique({ where: { id } })
   if (!existing) throw new Error('NOT_FOUND')
+  const ids = await scopedOrganizationalUnitIds(scope)
+  if (ids && !ids.includes(existing.organizationalUnitId)) {
+    throw new Error('FORBIDDEN_SCOPE')
+  }
   return { scope, existing }
 }
 

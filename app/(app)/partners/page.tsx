@@ -21,6 +21,8 @@ import {
   updatePartnerContact,
 } from '@/app/actions/partner-contacts'
 import { errorMessage } from '@/lib/error-message'
+import { getCurrentUser } from '@/app/actions/auth'
+import { canInputRole } from '@/lib/roles'
 
 type ModalState = {
   title: string
@@ -51,6 +53,8 @@ export default function PartnersPage() {
   const [modal, setModal] = useState<ModalState | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [tab, setTab] = useState<'active' | 'inactive'>('active')
+  const [role, setRole] = useState<string | null>(null)
+  const canCreate = canInputRole(role)
 
   const load = () =>
     getPartners(true)
@@ -71,6 +75,9 @@ export default function PartnersPage() {
 
   useEffect(() => {
     load()
+    getCurrentUser()
+      .then((user) => setRole(user ? String(user.role) : null))
+      .catch(() => setRole(null))
     getPartnerCategories()
       .then(setCategories)
       .catch(() => setCategories([]))
@@ -103,18 +110,21 @@ export default function PartnersPage() {
     <>
       <ModulePage
         title="Mitra & kontak"
-        description="Kelola mitra dan kontak dalam scope unit organisasi Anda."
+        description="Daftar mitra seluruh unit. Ubah dan hapus hanya untuk mitra milik unit Anda."
         error={error}
-        fields={partnerFields}
-        onSubmit={async (data) =>
-          done(
-            await addPartner({
-              name: data.name,
-              categoryId: data.categoryId,
-              address: data.address || undefined,
-              website: data.website || undefined,
-            }),
-          )
+        fields={canCreate ? partnerFields : undefined}
+        onSubmit={
+          canCreate
+            ? async (data) =>
+                done(
+                  await addPartner({
+                    name: data.name,
+                    categoryId: data.categoryId,
+                    address: data.address || undefined,
+                    website: data.website || undefined,
+                  }),
+                )
+            : undefined
         }
       >
         <div className="mb-4 flex gap-2">
@@ -195,7 +205,7 @@ export default function PartnersPage() {
                   </button>
                 </div>
               ) : (
-                <span className="text-xs text-slate-400">Milik unit di atas Anda</span>
+                <span className="text-xs text-slate-400">Hanya lihat</span>
               ),
               Kontak: (
                 <div className="space-y-1">
@@ -286,7 +296,7 @@ export default function PartnersPage() {
             <EmptyState
               text={
                 tab === 'active'
-                  ? 'Belum ada mitra aktif dalam scope Anda.'
+                  ? 'Belum ada mitra aktif.'
                   : 'Tidak ada mitra nonaktif.'
               }
             />

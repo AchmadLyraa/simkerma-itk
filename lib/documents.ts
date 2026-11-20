@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { prisma } from '@/lib/prisma'
-import { requireScope, scopedOrganizationalUnitIds } from '@/lib/rbac'
+import { canInputCooperation, requireScope, scopedOrganizationalUnitIds } from '@/lib/rbac'
 import { writeAuditLog } from '@/lib/audit'
 import { putObject, signedDownloadUrl } from '@/lib/s3'
 
@@ -48,6 +48,7 @@ function optionalDate(formData: FormData, name: string) {
 }
 
 export async function saveCooperationDocument(scope: Scope, formData: FormData) {
+  if (!canInputCooperation(String(scope.role))) throw new Error('FORBIDDEN')
   const cooperationId = text(formData, 'cooperationId')
   const title = text(formData, 'title')
   const documentType = text(formData, 'documentType')
@@ -66,15 +67,15 @@ export async function saveCooperationDocument(scope: Scope, formData: FormData) 
     throw new Error('Tanggal berakhir tidak boleh sebelum tanggal mulai')
   }
 
-  const ids = await scopedOrganizationalUnitIds(scope)
-  const cooperation = await prisma.cooperation.findFirst({
-    where: {
-      id: cooperationId,
-      ...(ids ? { organizationalUnitId: { in: ids } } : {}),
-    },
-    select: { id: true },
+  const cooperation = await prisma.cooperation.findUnique({
+    where: { id: cooperationId },
+    select: { id: true, organizationalUnitId: true },
   })
   if (!cooperation) throw new Error('NOT_FOUND')
+  const ids = await scopedOrganizationalUnitIds(scope)
+  if (ids && !ids.includes(cooperation.organizationalUnitId)) {
+    throw new Error('FORBIDDEN_SCOPE')
+  }
 
   let fileUrl: string | undefined
   let filePath: string | undefined
@@ -129,14 +130,8 @@ export async function saveCooperationDocument(scope: Scope, formData: FormData) 
 }
 
 // URL tujuan untuk membuka dokumen: link langsung, atau link sementara dari S3.
-export async function resolveDocumentUrl(scope: Scope, id: string) {
-  const ids = await scopedOrganizationalUnitIds(scope)
-  const document = await prisma.cooperationDocument.findFirst({
-    where: {
-      id,
-      cooperation: ids ? { organizationalUnitId: { in: ids } } : undefined,
-    },
-  })
+export async function resolveDocumentUrl(_scope: Scope, id: string) {
+  const document = await prisma.cooperationDocument.findUnique({ where: { id } })
   if (!document) throw new Error('NOT_FOUND')
   if (document.documentSource === 'UPLOAD') {
     if (!document.filePath) throw new Error('File tidak ditemukan')

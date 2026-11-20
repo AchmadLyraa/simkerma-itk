@@ -2,40 +2,120 @@
 
 import { revalidatePath } from 'next/cache'
 import { prisma } from '@/lib/prisma'
-import { requireScope, scopedOrganizationalUnitIds } from '@/lib/rbac'
+import {
+  canInputCooperation,
+  requireScope,
+  scopedOrganizationalUnitIds,
+} from '@/lib/rbac'
 import { writeAuditLog } from '@/lib/audit'
 import { safe } from '@/lib/error-message'
+
+type Scope = Awaited<ReturnType<typeof requireScope>>
+
+type ActivityInput = {
+  cooperationId: string
+  activityType: string
+  activityName: string
+  organizationalUnitId: string
+  startDate?: Date
+  endDate?: Date
+  implementationPeriod?: string
+  description?: string
+  notes?: string
+}
+
+type ParticipantInput = {
+  activityId: string
+  name: string
+  identityNumber: string
+  identityType: 'NIM' | 'NIP' | 'NIPH'
+  organizationalUnitId: string
+  participantType?: string
+  notes?: string
+}
+
+// Hak tulis = role input DAN unit data berada dalam scope penulis.
+function canWriteUnit(scope: Scope, ids: string[] | undefined, unitId: string) {
+  return canInputCooperation(String(scope.role)) && (ids === undefined || ids.includes(unitId))
+}
+
+async function writableActivity(id: string, scope: Scope) {
+  if (!canInputCooperation(String(scope.role))) throw new Error('FORBIDDEN')
+  const existing = await prisma.cooperationActivity.findUnique({ where: { id } })
+  if (!existing) throw new Error('NOT_FOUND')
+  const ids = await scopedOrganizationalUnitIds(scope)
+  if (ids && !ids.includes(existing.organizationalUnitId)) {
+    throw new Error('FORBIDDEN_SCOPE')
+  }
+  return { existing, ids }
+}
 
 export async function getActivitiesByCooperation(cooperationId: string) {
   const scope = await requireScope()
   const ids = await scopedOrganizationalUnitIds(scope)
-  const cooperation = await prisma.cooperation.findFirst({ where: { id: cooperationId, ...(ids ? { organizationalUnitId: { in: ids } } : {}) }, select: { id: true } })
+  const cooperation = await prisma.cooperation.findUnique({
+    where: { id: cooperationId },
+    select: { id: true },
+  })
   if (!cooperation) throw new Error('NOT_FOUND')
-  return prisma.cooperationActivity.findMany({ where: { cooperationId, ...(ids ? { organizationalUnitId: { in: ids } } : {}) }, include: { participants: true, documents: true }, orderBy: { startDate: 'desc' } })
+  const rows = await prisma.cooperationActivity.findMany({
+    where: { cooperationId },
+    include: { participants: true, documents: true },
+    orderBy: { startDate: 'desc' },
+  })
+  return rows.map((row) => ({
+    ...row,
+    canEdit: canWriteUnit(scope, ids, row.organizationalUnitId),
+  }))
 }
 
 export async function getActivityParticipants(activityId: string) {
   const scope = await requireScope()
   const ids = await scopedOrganizationalUnitIds(scope)
-  const activity = await prisma.cooperationActivity.findFirst({ where: { id: activityId, ...(ids ? { organizationalUnitId: { in: ids } } : {}) }, select: { id: true } })
+  const activity = await prisma.cooperationActivity.findUnique({
+    where: { id: activityId },
+    select: { id: true },
+  })
   if (!activity) throw new Error('NOT_FOUND')
-  return prisma.activityParticipant.findMany({ where: { activityId, ...(ids ? { organizationalUnitId: { in: ids } } : {}) }, include: { organizationalUnit: { select: { name: true } } }, orderBy: { createdAt: 'desc' } })
+  const rows = await prisma.activityParticipant.findMany({
+    where: { activityId },
+    include: { organizationalUnit: { select: { name: true } } },
+    orderBy: { createdAt: 'desc' },
+  })
+  return rows.map((row) => ({
+    ...row,
+    canEdit: canWriteUnit(scope, ids, row.organizationalUnitId),
+  }))
 }
 
 export async function getActivities() {
-  const scope = await requireScope()
-  const ids = await scopedOrganizationalUnitIds(scope)
-  return prisma.cooperationActivity.findMany({ where: ids ? { organizationalUnitId: { in: ids } } : undefined, include: { cooperation: { include: { partner: true } }, participants: true, documents: true }, orderBy: { startDate: 'desc' } })
+  await requireScope()
+  return prisma.cooperationActivity.findMany({
+    include: {
+      cooperation: { include: { partner: true } },
+      participants: true,
+      documents: true,
+    },
+    orderBy: { startDate: 'desc' },
+  })
 }
 
-export async function createActivity(input: { cooperationId: string; activityType: string; activityName: string; organizationalUnitId: string; startDate?: Date; endDate?: Date; implementationPeriod?: string; description?: string; notes?: string }) {
+export async function createActivity(input: ActivityInput) {
   return safe(async () => {
     const scope = await requireScope()
+    if (!canInputCooperation(String(scope.role))) throw new Error('FORBIDDEN')
     const ids = await scopedOrganizationalUnitIds(scope)
-    if (ids && !ids.includes(input.organizationalUnitId)) throw new Error('FORBIDDEN_SCOPE')
-    const cooperation = await prisma.cooperation.findFirst({ where: { id: input.cooperationId, ...(ids ? { organizationalUnitId: { in: ids } } : {}) }, select: { id: true } })
+    if (ids && !ids.includes(input.organizationalUnitId)) {
+      throw new Error('FORBIDDEN_SCOPE')
+    }
+    const cooperation = await prisma.cooperation.findUnique({
+      where: { id: input.cooperationId },
+      select: { id: true },
+    })
     if (!cooperation) throw new Error('NOT_FOUND')
-    if (!input.activityName?.trim() || !input.activityType?.trim()) throw new Error('Jenis dan nama kegiatan wajib diisi')
+    if (!input.activityName?.trim() || !input.activityType?.trim()) {
+      throw new Error('Jenis dan nama kegiatan wajib diisi')
+    }
     const row = await prisma.cooperationActivity.create({
       data: {
         cooperationId: input.cooperationId,
@@ -49,18 +129,25 @@ export async function createActivity(input: { cooperationId: string; activityTyp
         notes: input.notes || undefined,
       },
     })
-    await writeAuditLog({ userId: scope.userId, action: 'activity.create', entityType: 'CooperationActivity', entityId: row.id, newValue: row })
+    await writeAuditLog({
+      userId: scope.userId,
+      action: 'activity.create',
+      entityType: 'CooperationActivity',
+      entityId: row.id,
+      newValue: row,
+    })
     revalidatePath('/')
     return row
   })
 }
 
-export async function updateActivity(id: string, input: Partial<Parameters<typeof createActivity>[0]> & { status?: 'ONGOING' | 'COMPLETED' | 'CANCELLED' }) {
+export async function updateActivity(
+  id: string,
+  input: Partial<ActivityInput> & { status?: 'ONGOING' | 'COMPLETED' | 'CANCELLED' },
+) {
   return safe(async () => {
     const scope = await requireScope()
-    const ids = await scopedOrganizationalUnitIds(scope)
-    const existing = await prisma.cooperationActivity.findFirst({ where: { id, ...(ids ? { organizationalUnitId: { in: ids } } : {}) } })
-    if (!existing) throw new Error('NOT_FOUND')
+    const { existing } = await writableActivity(id, scope)
     const row = await prisma.cooperationActivity.update({
       where: { id },
       data: {
@@ -74,18 +161,38 @@ export async function updateActivity(id: string, input: Partial<Parameters<typeo
         status: input.status,
       },
     })
-    await writeAuditLog({ userId: scope.userId, action: 'activity.update', entityType: 'CooperationActivity', entityId: id, oldValue: existing, newValue: row })
+    await writeAuditLog({
+      userId: scope.userId,
+      action: 'activity.update',
+      entityType: 'CooperationActivity',
+      entityId: id,
+      oldValue: existing,
+      newValue: row,
+    })
     return row
   })
 }
 
-export async function addParticipant(input: { activityId: string; name: string; identityNumber: string; identityType: 'NIM' | 'NIP' | 'NIPH'; organizationalUnitId: string; participantType?: string; notes?: string }) {
+export async function addParticipant(input: ParticipantInput) {
   return safe(async () => {
     const scope = await requireScope()
+    if (!canInputCooperation(String(scope.role))) throw new Error('FORBIDDEN')
     const ids = await scopedOrganizationalUnitIds(scope)
-    const activity = await prisma.cooperationActivity.findFirst({ where: { id: input.activityId, ...(ids ? { organizationalUnitId: { in: ids } } : {}) } })
-    if (!activity || (ids && !ids.includes(input.organizationalUnitId))) throw new Error('FORBIDDEN_SCOPE')
-    if (!input.name?.trim() || !input.identityNumber?.trim()) throw new Error('Nama dan nomor identitas wajib diisi')
+    const activity = await prisma.cooperationActivity.findUnique({
+      where: { id: input.activityId },
+      select: { id: true, organizationalUnitId: true },
+    })
+    if (!activity) throw new Error('NOT_FOUND')
+    if (
+      ids &&
+      (!ids.includes(activity.organizationalUnitId) ||
+        !ids.includes(input.organizationalUnitId))
+    ) {
+      throw new Error('FORBIDDEN_SCOPE')
+    }
+    if (!input.name?.trim() || !input.identityNumber?.trim()) {
+      throw new Error('Nama dan nomor identitas wajib diisi')
+    }
     const participant = await prisma.activityParticipant.create({
       data: {
         activityId: input.activityId,
@@ -97,7 +204,13 @@ export async function addParticipant(input: { activityId: string; name: string; 
         notes: input.notes,
       },
     })
-    await writeAuditLog({ userId: scope.userId, action: 'participant.add', entityType: 'ActivityParticipant', entityId: participant.id, newValue: participant })
+    await writeAuditLog({
+      userId: scope.userId,
+      action: 'participant.add',
+      entityType: 'ActivityParticipant',
+      entityId: participant.id,
+      newValue: participant,
+    })
     return participant
   })
 }
@@ -105,10 +218,20 @@ export async function addParticipant(input: { activityId: string; name: string; 
 export async function removeParticipant(id: string) {
   return safe(async () => {
     const scope = await requireScope()
-    const ids = await scopedOrganizationalUnitIds(scope)
-    const participant = await prisma.activityParticipant.findFirst({ where: { id, ...(ids ? { organizationalUnitId: { in: ids } } : {}) } })
+    if (!canInputCooperation(String(scope.role))) throw new Error('FORBIDDEN')
+    const participant = await prisma.activityParticipant.findUnique({ where: { id } })
     if (!participant) throw new Error('NOT_FOUND')
+    const ids = await scopedOrganizationalUnitIds(scope)
+    if (ids && !ids.includes(participant.organizationalUnitId)) {
+      throw new Error('FORBIDDEN_SCOPE')
+    }
     await prisma.activityParticipant.delete({ where: { id } })
-    await writeAuditLog({ userId: scope.userId, action: 'participant.remove', entityType: 'ActivityParticipant', entityId: id, oldValue: participant })
+    await writeAuditLog({
+      userId: scope.userId,
+      action: 'participant.remove',
+      entityType: 'ActivityParticipant',
+      entityId: id,
+      oldValue: participant,
+    })
   })
 }

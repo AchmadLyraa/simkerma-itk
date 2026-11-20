@@ -2,20 +2,21 @@
 
 import { revalidatePath } from 'next/cache'
 import { prisma } from '@/lib/prisma'
-import { requireScope, scopedOrganizationalUnitIds } from '@/lib/rbac'
+import {
+  canInputCooperation,
+  requireScope,
+  scopedOrganizationalUnitIds,
+} from '@/lib/rbac'
 import { writeAuditLog } from '@/lib/audit'
 import { safe } from '@/lib/error-message'
 import { deleteObject } from '@/lib/s3'
 import { validateDocumentInput, type DocumentSource } from '@/lib/documents'
 
+// Baca terbuka: cukup login.
 export async function listCooperationDocuments(cooperationId: string) {
-  const scope = await requireScope()
-  const ids = await scopedOrganizationalUnitIds(scope)
-  const cooperation = await prisma.cooperation.findFirst({
-    where: {
-      id: cooperationId,
-      ...(ids ? { organizationalUnitId: { in: ids } } : {}),
-    },
+  await requireScope()
+  const cooperation = await prisma.cooperation.findUnique({
+    where: { id: cooperationId },
     select: { id: true },
   })
   if (!cooperation) throw new Error('NOT_FOUND')
@@ -28,14 +29,16 @@ export async function listCooperationDocuments(cooperationId: string) {
 export async function deleteCooperationDocument(id: string) {
   return safe(async () => {
     const scope = await requireScope()
-    const ids = await scopedOrganizationalUnitIds(scope)
-    const document = await prisma.cooperationDocument.findFirst({
-      where: {
-        id,
-        cooperation: ids ? { organizationalUnitId: { in: ids } } : undefined,
-      },
+    if (!canInputCooperation(String(scope.role))) throw new Error('FORBIDDEN')
+    const document = await prisma.cooperationDocument.findUnique({
+      where: { id },
+      include: { cooperation: { select: { organizationalUnitId: true } } },
     })
     if (!document) throw new Error('NOT_FOUND')
+    const ids = await scopedOrganizationalUnitIds(scope)
+    if (ids && !ids.includes(document.cooperation.organizationalUnitId)) {
+      throw new Error('FORBIDDEN_SCOPE')
+    }
     await prisma.cooperationDocument.delete({ where: { id } })
     if (document.documentSource === 'UPLOAD' && document.filePath) {
       // Gagal hapus file di bucket tidak boleh menggagalkan penghapusan data.
@@ -46,7 +49,11 @@ export async function deleteCooperationDocument(id: string) {
       action: 'document.delete',
       entityType: 'CooperationDocument',
       entityId: id,
-      oldValue: document,
+      oldValue: {
+        title: document.title,
+        documentType: document.documentType,
+        cooperationId: document.cooperationId,
+      },
     })
     revalidatePath('/')
   })
@@ -64,17 +71,18 @@ export async function createActivityDocument(input: {
 }) {
   return safe(async () => {
     const scope = await requireScope()
+    if (!canInputCooperation(String(scope.role))) throw new Error('FORBIDDEN')
     if (!input.title?.trim()) throw new Error('Judul dokumen wajib diisi')
     const documentSource = validateDocumentInput(input)
-    const ids = await scopedOrganizationalUnitIds(scope)
-    const activity = await prisma.cooperationActivity.findFirst({
-      where: {
-        id: input.activityId,
-        ...(ids ? { organizationalUnitId: { in: ids } } : {}),
-      },
-      select: { id: true },
+    const activity = await prisma.cooperationActivity.findUnique({
+      where: { id: input.activityId },
+      select: { id: true, organizationalUnitId: true },
     })
     if (!activity) throw new Error('NOT_FOUND')
+    const ids = await scopedOrganizationalUnitIds(scope)
+    if (ids && !ids.includes(activity.organizationalUnitId)) {
+      throw new Error('FORBIDDEN_SCOPE')
+    }
     const row = await prisma.activityDocument.create({
       data: {
         activityId: input.activityId,

@@ -4,12 +4,16 @@ import { DataTable, EmptyState, ModulePage } from '@/components/module-page'
 import { addParticipant, getActivityParticipants, removeParticipant } from '@/app/actions/activities'
 import { getScopedOrganizationalUnits } from '@/app/actions/organizational-units'
 import { errorMessage } from '@/lib/error-message'
+import { getCurrentUser } from '@/app/actions/auth'
+import { canInputRole } from '@/lib/roles'
 
 export default function ParticipantsPage({ params }: { params: Promise<{ id: string }> }) {
   const [rows, setRows] = useState<any[]>([])
   const [units, setUnits] = useState<any[]>([])
   const [id, setId] = useState('')
   const [error, setError] = useState<string | null>(null)
+  const [role, setRole] = useState<string | null>(null)
+  const canCreate = canInputRole(role)
 
   const load = (activityId: string) =>
     getActivityParticipants(activityId)
@@ -18,6 +22,9 @@ export default function ParticipantsPage({ params }: { params: Promise<{ id: str
 
   useEffect(() => {
     params.then(({ id }) => { setId(id); load(id) })
+    getCurrentUser()
+      .then((user) => setRole(user ? String(user.role) : null))
+      .catch(() => setRole(null))
     getScopedOrganizationalUnits().then(setUnits).catch(() => setUnits([]))
   }, [params])
 
@@ -30,15 +37,15 @@ export default function ParticipantsPage({ params }: { params: Promise<{ id: str
   return (
     <ModulePage
       title="Peserta kegiatan"
-      description="Kelola peserta dan unit organisasi asalnya."
+      description="Daftar peserta dan unit organisasi asalnya."
       error={error}
-      fields={[
+      fields={canCreate ? [
         { name: 'name', label: 'Nama peserta', required: true },
         { name: 'identityNumber', label: 'Nomor identitas', required: true },
         { name: 'identityType', label: 'Tipe identitas', options: ['NIM', 'NIP', 'NIPH'], required: true },
         { name: 'organizationalUnitId', label: 'Unit organisasi', options: units.map((x) => ({ label: `${x.name} (${x.type})`, value: x.id })), required: true },
-      ]}
-      onSubmit={async (data) => {
+      ] : undefined}
+      onSubmit={canCreate ? async (data) => {
         const r = await addParticipant({
           activityId: id,
           name: data.name,
@@ -48,7 +55,7 @@ export default function ParticipantsPage({ params }: { params: Promise<{ id: str
         })
         await load(id)
         return r
-      }}
+      } : undefined}
     >
       {rows.length > 0 ? (
         <DataTable
@@ -57,7 +64,9 @@ export default function ParticipantsPage({ params }: { params: Promise<{ id: str
             Nama: row.name,
             Identitas: `${row.identityType}: ${row.identityNumber}`,
             'Unit organisasi': row.organizationalUnit?.name ?? '-',
-            Aksi: <button onClick={() => remove(row.id)} className="font-semibold text-red-600">Hapus</button>,
+            Aksi: row.canEdit
+              ? <button onClick={() => remove(row.id)} className="font-semibold text-red-600">Hapus</button>
+              : <span className="text-xs text-slate-400">Hanya lihat</span>,
           }))}
         />
       ) : (

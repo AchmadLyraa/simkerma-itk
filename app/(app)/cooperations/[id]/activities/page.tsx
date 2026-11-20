@@ -5,6 +5,8 @@ import { ActionModal, DataTable, EmptyState, ModulePage, type FormField } from '
 import { createActivity, getActivitiesByCooperation, updateActivity } from '@/app/actions/activities'
 import { getScopedOrganizationalUnits } from '@/app/actions/organizational-units'
 import { errorMessage } from '@/lib/error-message'
+import { getCurrentUser } from '@/app/actions/auth'
+import { canInputRole } from '@/lib/roles'
 
 type ActivityStatus = 'ONGOING' | 'COMPLETED' | 'CANCELLED'
 const statusLabel: Record<string, string> = { ONGOING: 'Berjalan', COMPLETED: 'Selesai', CANCELLED: 'Dibatalkan' }
@@ -17,6 +19,8 @@ export default function CooperationActivitiesPage({ params }: { params: Promise<
   const [id, setId] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState<any>(null)
+  const [role, setRole] = useState<string | null>(null)
+  const canCreate = canInputRole(role)
 
   const load = (cooperationId: string) =>
     getActivitiesByCooperation(cooperationId)
@@ -27,6 +31,9 @@ export default function CooperationActivitiesPage({ params }: { params: Promise<
 
   useEffect(() => {
     params.then(({ id }) => { setId(id); load(id) })
+    getCurrentUser()
+      .then((user) => setRole(user ? String(user.role) : null))
+      .catch(() => setRole(null))
     getScopedOrganizationalUnits().then(setUnits).catch(() => setUnits([]))
   }, [params])
 
@@ -54,17 +61,20 @@ export default function CooperationActivitiesPage({ params }: { params: Promise<
         title="Kegiatan kerja sama"
         description="Catat realisasi kegiatan dari kerja sama terpilih."
         error={error}
-        fields={createFields}
-        onSubmit={async (data) =>
-          done(await createActivity({
-            cooperationId: id,
-            activityType: data.activityType,
-            activityName: data.activityName,
-            organizationalUnitId: data.organizationalUnitId,
-            startDate: data.startDate ? new Date(data.startDate) : undefined,
-            endDate: data.endDate ? new Date(data.endDate) : undefined,
-            description: data.description || undefined,
-          }))
+        fields={canCreate ? createFields : undefined}
+        onSubmit={
+          canCreate
+            ? async (data) =>
+                done(await createActivity({
+                  cooperationId: id,
+                  activityType: data.activityType,
+                  activityName: data.activityName,
+                  organizationalUnitId: data.organizationalUnitId,
+                  startDate: data.startDate ? new Date(data.startDate) : undefined,
+                  endDate: data.endDate ? new Date(data.endDate) : undefined,
+                  description: data.description || undefined,
+                }))
+            : undefined
         }
       >
         <Link href={`/cooperations/${id}`} className="mb-4 inline-block text-sm font-semibold text-[#087f72]">← Kembali ke detail kerja sama</Link>
@@ -80,7 +90,9 @@ export default function CooperationActivitiesPage({ params }: { params: Promise<
               Aksi: (
                 <span className="flex gap-3">
                   <Link className="font-semibold text-[#087f72]" href={`/activities/${row.id}/participants`}>Peserta</Link>
-                  <button className="font-semibold text-[#087f72]" onClick={() => setEditing(row)}>Ubah</button>
+                  {row.canEdit && (
+                    <button className="font-semibold text-[#087f72]" onClick={() => setEditing(row)}>Ubah</button>
+                  )}
                 </span>
               ),
             }))}
