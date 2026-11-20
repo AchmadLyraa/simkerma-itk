@@ -6,6 +6,7 @@ import { ModulePage } from '@/components/module-page'
 const roleLabel: Record<string, string> = {
   SUPER_ADMIN: 'Super admin',
   PENGELOLA_INSTITUT: 'Pengelola institut',
+  PENGELOLA_LPPM: 'Pengelola LPPM',
   PENGELOLA_FAKULTAS: 'Pengelola fakultas',
   PENGELOLA_JURUSAN: 'Pengelola jurusan',
   PENGELOLA_PRODI: 'Pengelola prodi',

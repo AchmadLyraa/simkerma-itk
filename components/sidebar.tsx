@@ -6,7 +6,14 @@ import { useEffect, useState } from 'react'
 import { Building2, ClipboardCheck, FileText, LayoutDashboard, LogOut, Menu, ShieldCheck, Users, X } from 'lucide-react'
 import { signOut } from '@/app/actions/auth'
 
-const ALL = ['SUPER_ADMIN', 'PENGELOLA_INSTITUT', 'PENGELOLA_FAKULTAS', 'PENGELOLA_JURUSAN', 'PENGELOLA_PRODI']
+const ALL = [
+  'SUPER_ADMIN',
+  'PENGELOLA_INSTITUT',
+  'PENGELOLA_LPPM',
+  'PENGELOLA_FAKULTAS',
+  'PENGELOLA_JURUSAN',
+  'PENGELOLA_PRODI',
+]
 const APPROVERS = ['SUPER_ADMIN', 'PENGELOLA_INSTITUT', 'PENGELOLA_FAKULTAS', 'PENGELOLA_JURUSAN']
 
 const links = [
@@ -22,6 +29,7 @@ const links = [
 const roleLabel: Record<string, string> = {
   SUPER_ADMIN: 'Super admin',
   PENGELOLA_INSTITUT: 'Pengelola institut',
+  PENGELOLA_LPPM: 'Pengelola LPPM',
   PENGELOLA_FAKULTAS: 'Pengelola fakultas',
   PENGELOLA_JURUSAN: 'Pengelola jurusan',
   PENGELOLA_PRODI: 'Pengelola prodi',

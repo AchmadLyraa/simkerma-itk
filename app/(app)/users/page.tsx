@@ -12,10 +12,23 @@ import {
 import { getOrganizationalUnits } from '@/app/actions/organizational-units'
 import { errorMessage } from '@/lib/error-message'
 
-type RoleName = 'SUPER_ADMIN' | 'PENGELOLA_INSTITUT' | 'PENGELOLA_FAKULTAS' | 'PENGELOLA_JURUSAN' | 'PENGELOLA_PRODI'
+type RoleName =
+  | 'SUPER_ADMIN'
+  | 'PENGELOLA_INSTITUT'
+  | 'PENGELOLA_LPPM'
+  | 'PENGELOLA_FAKULTAS'
+  | 'PENGELOLA_JURUSAN'
+  | 'PENGELOLA_PRODI'
 type ModalState = { title: string; fields: FormField[]; initialValues?: Record<string, string>; submitLabel?: string; submit: (data: Record<string, string>) => Promise<unknown> }
 
-const roles: RoleName[] = ['SUPER_ADMIN', 'PENGELOLA_INSTITUT', 'PENGELOLA_FAKULTAS', 'PENGELOLA_JURUSAN', 'PENGELOLA_PRODI']
+const roles: RoleName[] = [
+  'SUPER_ADMIN',
+  'PENGELOLA_INSTITUT',
+  'PENGELOLA_LPPM',
+  'PENGELOLA_FAKULTAS',
+  'PENGELOLA_JURUSAN',
+  'PENGELOLA_PRODI',
+]
 
 export default function UsersPage() {
   const [rows, setRows] = useState<any[]>([])

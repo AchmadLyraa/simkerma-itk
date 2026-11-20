@@ -7,11 +7,19 @@ import { writeAuditLog } from '@/lib/audit'
 import { hashPassword } from '@/lib/password'
 import { safe } from '@/lib/error-message'
 
-const ROLES = ['SUPER_ADMIN', 'PENGELOLA_INSTITUT', 'PENGELOLA_FAKULTAS', 'PENGELOLA_JURUSAN', 'PENGELOLA_PRODI'] as const
+const ROLES = [
+  'SUPER_ADMIN',
+  'PENGELOLA_INSTITUT',
+  'PENGELOLA_LPPM',
+  'PENGELOLA_FAKULTAS',
+  'PENGELOLA_JURUSAN',
+  'PENGELOLA_PRODI',
+] as const
 type RoleName = (typeof ROLES)[number]
 
 const roleUnitType: Record<string, string> = {
   PENGELOLA_INSTITUT: 'INSTITUTION',
+  PENGELOLA_LPPM: 'INSTITUTION',
   PENGELOLA_FAKULTAS: 'FACULTY',
   PENGELOLA_JURUSAN: 'DEPARTMENT',
   PENGELOLA_PRODI: 'STUDY_PROGRAM',

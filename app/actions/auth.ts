@@ -9,7 +9,14 @@ import { safe } from '@/lib/error-message'
 import { createSessionToken, verifySessionToken, SESSION_COOKIE, SESSION_MAX_AGE } from '@/lib/session'
 
 // Urutan prioritas jika satu user punya beberapa role.
-const ROLE_PRIORITY = ['SUPER_ADMIN', 'PENGELOLA_INSTITUT', 'PENGELOLA_FAKULTAS', 'PENGELOLA_JURUSAN', 'PENGELOLA_PRODI'] as const
+const ROLE_PRIORITY = [
+  'SUPER_ADMIN',
+  'PENGELOLA_INSTITUT',
+  'PENGELOLA_LPPM',
+  'PENGELOLA_FAKULTAS',
+  'PENGELOLA_JURUSAN',
+  'PENGELOLA_PRODI',
+] as const
 
 export async function signIn(formData: FormData) {
   const email = String(formData.get('email') ?? '').trim().toLowerCase()
