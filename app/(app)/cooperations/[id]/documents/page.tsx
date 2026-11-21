@@ -14,6 +14,11 @@ import {
   listCooperationDocuments,
 } from '@/app/actions/documents'
 import { errorMessage } from '@/lib/error-message'
+import {
+  validationBadgeClass,
+  validationLabel,
+  type ValidationStatus,
+} from '@/lib/document-status'
 
 const formatDate = (value?: Date | string | null) =>
   value ? new Date(value).toLocaleDateString('id-ID') : '-'
@@ -131,12 +136,24 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
         </Link>
         {rows.length > 0 ? (
           <DataTable
-            columns={['Judul', 'Tipe', 'Nomor', 'Masa berlaku', 'Sumber', 'Aksi']}
+            columns={['Judul', 'Tipe', 'Nomor', 'Masa berlaku', 'Validasi', 'Sumber', 'Aksi']}
             rows={rows.map((row) => ({
               Judul: row.title,
               Tipe: row.documentType,
               Nomor: row.documentNumber ?? '-',
               'Masa berlaku': `${formatDate(row.startDate)} – ${formatDate(row.endDate)}`,
+              Validasi: (
+                <div>
+                  <span
+                    className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${validationBadgeClass[row.validationStatus as ValidationStatus]}`}
+                  >
+                    {validationLabel[row.validationStatus as ValidationStatus]}
+                  </span>
+                  {row.validationStatus === 'DITOLAK' && row.validationNote && (
+                    <p className="mt-1 max-w-xs text-xs text-red-600">{row.validationNote}</p>
+                  )}
+                </div>
+              ),
               Sumber: row.documentSource === 'UPLOAD' ? 'File' : 'Link',
               Aksi: (
                 <span className="flex gap-3">

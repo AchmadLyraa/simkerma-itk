@@ -41,3 +41,17 @@ export const expiryBadgeClass: Record<ExpiryStatus, string> = {
   AKTIF: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
   TANPA_TANGGAL: 'bg-slate-100 text-slate-600 ring-slate-200',
 }
+
+export type ValidationStatus = 'MENUNGGU_VALIDASI' | 'TERVALIDASI' | 'DITOLAK'
+
+export const validationLabel: Record<ValidationStatus, string> = {
+  MENUNGGU_VALIDASI: 'Menunggu validasi',
+  TERVALIDASI: 'Tervalidasi',
+  DITOLAK: 'Ditolak',
+}
+
+export const validationBadgeClass: Record<ValidationStatus, string> = {
+  MENUNGGU_VALIDASI: 'bg-amber-50 text-amber-700 ring-amber-200',
+  TERVALIDASI: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+  DITOLAK: 'bg-red-50 text-red-700 ring-red-200',
+}

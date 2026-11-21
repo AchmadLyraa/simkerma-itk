@@ -13,6 +13,7 @@ const summaryBySuffix: Record<string, string> = {
   submit: 'Diajukan untuk approval',
   approve: 'Disetujui',
   reject: 'Ditolak',
+  validate: 'Dokumen divalidasi',
   assign_scope: 'Scope diberikan',
   revoke_scope: 'Scope dicabut',
 }
@@ -36,6 +37,10 @@ const actionLabel: Record<string, string> = {
   'document.create': 'Tambah dokumen',
   'document.delete': 'Hapus dokumen',
   'activity_document.create': 'Tambah dokumen kegiatan',
+  'document.validate': 'Validasi dokumen',
+  'document.reject': 'Tolak dokumen',
+  'activity_document.validate': 'Validasi dokumen kegiatan',
+  'activity_document.reject': 'Tolak dokumen kegiatan',
   'org_unit.create': 'Tambah unit organisasi',
   'org_unit.update': 'Ubah unit organisasi',
   'org_unit.delete': 'Hapus unit organisasi',

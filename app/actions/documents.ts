@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { prisma } from '@/lib/prisma'
 import {
   canInputCooperation,
+  isAdmin,
   requireScope,
   scopedOrganizationalUnitIds,
 } from '@/lib/rbac'
@@ -43,6 +44,9 @@ export async function deleteCooperationDocument(id: string) {
     const ids = await scopedOrganizationalUnitIds(scope)
     if (ids && !ids.includes(document.cooperation.organizationalUnitId)) {
       throw new Error('FORBIDDEN_SCOPE')
+    }
+    if (document.validationStatus === 'TERVALIDASI' && !isAdmin(String(scope.role))) {
+      throw new Error('Dokumen yang sudah divalidasi hanya dapat dihapus Super Admin.')
     }
     await prisma.cooperationDocument.delete({ where: { id } })
     if (document.documentSource === 'UPLOAD' && document.filePath) {

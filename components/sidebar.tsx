@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { Building2, FileText, LayoutDashboard, LogOut, Menu, ShieldCheck, Users, X } from 'lucide-react'
+import { Building2, ClipboardCheck, FileText, LayoutDashboard, LogOut, Menu, ShieldCheck, Users, X } from 'lucide-react'
 import { signOut } from '@/app/actions/auth'
 
 const ALL = [
@@ -19,6 +19,7 @@ const links = [
   { href: '/', label: 'Ringkasan', icon: LayoutDashboard, roles: ALL },
   { href: '/partners', label: 'Mitra & kontak', icon: Users, roles: ALL },
   { href: '/cooperations', label: 'Kerja sama', icon: ShieldCheck, roles: ALL },
+  { href: '/validations', label: 'Validasi', icon: ClipboardCheck, roles: ['SUPER_ADMIN', 'PENGELOLA_LPPM'] },
   { href: '/organizational-units', label: 'Unit organisasi', icon: Building2, roles: ['SUPER_ADMIN'] },
   { href: '/users', label: 'Pengguna', icon: Users, roles: ['SUPER_ADMIN'] },
   { href: '/audit-logs', label: 'Audit log', icon: FileText, roles: ALL },

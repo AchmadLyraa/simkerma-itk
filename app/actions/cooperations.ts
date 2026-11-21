@@ -247,6 +247,16 @@ export async function deleteCooperation(id: string) {
   return safe(async () => {
     const scope = await requireScope()
     const { existing } = await findWritable(id, scope)
+    if (!isAdmin(String(scope.role))) {
+      const validated = await prisma.cooperationDocument.count({
+        where: { cooperationId: id, validationStatus: 'TERVALIDASI' },
+      })
+      if (validated > 0) {
+        throw new Error(
+          'Kerja sama memiliki dokumen tervalidasi. Hanya Super Admin yang dapat menghapusnya.',
+        )
+      }
+    }
 
     const documents = await prisma.cooperationDocument.findMany({
       where: { cooperationId: id },

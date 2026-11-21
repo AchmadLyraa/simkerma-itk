@@ -30,6 +30,8 @@ export async function getDashboardSummary() {
     docCritical,
     docExpired,
     docNoDate,
+    pendingDocs,
+    pendingActivityDocs,
     expiringDocuments,
     recentPartners,
     yearRows,
@@ -51,6 +53,8 @@ export async function getDashboardSummary() {
     }),
     prisma.cooperationDocument.count({ where: { ...notRejected, endDate: { lt: now } } }),
     prisma.cooperationDocument.count({ where: { ...notRejected, endDate: null } }),
+    prisma.cooperationDocument.count({ where: { validationStatus: 'MENUNGGU_VALIDASI' } }),
+    prisma.activityDocument.count({ where: { validationStatus: 'MENUNGGU_VALIDASI' } }),
     prisma.cooperationDocument.findMany({
       where: { ...notRejected, endDate: { gte: now, lte: in6 } },
       select: {
@@ -123,6 +127,7 @@ export async function getDashboardSummary() {
     cooperations,
     activities,
     documents,
+    pendingValidation: pendingDocs + pendingActivityDocs,
     expiry: {
       active: docActive,
       soon: docSoon + docCritical,

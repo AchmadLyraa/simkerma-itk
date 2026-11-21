@@ -80,6 +80,7 @@ export default function Dashboard() {
       tone: expiry.critical > 0 ? 'text-red-600' : 'text-amber-700',
     },
     { label: 'Kedaluwarsa', value: expiry.expired, note: 'Sudah melewati tanggal berakhir', tone: 'text-slate-700' },
+    { label: 'Menunggu validasi', value: summary.pendingValidation, note: 'Dokumen belum divalidasi LPPM', tone: 'text-amber-700' },
   ]
 
   const groups: [string, { name?: string; year?: number; count: number }[]][] = [
@@ -114,7 +115,7 @@ export default function Dashboard() {
           ))}
         </section>
 
-        <section className="mt-4 grid gap-4 sm:grid-cols-3">
+        <section className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {statCards.map((card) => (
             <div key={card.label} className="rounded-xl border border-[#e4eaf0] bg-white p-5">
               <p className="text-sm font-medium text-[#718096]">{card.label}</p>
