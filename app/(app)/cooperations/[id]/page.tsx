@@ -12,6 +12,7 @@ import {
 import { getScopedOrganizationalUnits } from '@/app/actions/organizational-units'
 import { ActionModal, DataTable, EmptyState, ModulePage, type FormField } from '@/components/module-page'
 import { DocumentLink } from '@/components/document-link'
+import { ExpiryBadge } from '@/components/expiry-badge'
 import { CalendarCheck, ChevronRight, FileText } from 'lucide-react'
 
 const formatDate = (value?: Date | string | null) =>
@@ -177,11 +178,17 @@ export default function CooperationDetailPage({ params }: { params: Promise<{ id
             <h2 className="mb-3 mt-8 text-lg font-bold">Dokumen</h2>
             {row.documents.length > 0 ? (
               <DataTable
-                columns={['Judul', 'Tipe', 'Nomor', 'Link']}
+                columns={['Judul', 'Tipe', 'Nomor', 'Masa berlaku', 'Link']}
                 rows={row.documents.map((d: any) => ({
                   Judul: d.title,
                   Tipe: d.documentType,
                   Nomor: d.documentNumber ?? '-',
+                  'Masa berlaku': (
+                    <div className="space-y-1">
+                      <p>{formatDate(d.endDate)}</p>
+                      <ExpiryBadge endDate={d.endDate} />
+                    </div>
+                  ),
                   Link: <DocumentLink id={d.id} />,
                 }))}
               />

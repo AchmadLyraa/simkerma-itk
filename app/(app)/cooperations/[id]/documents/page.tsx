@@ -9,6 +9,7 @@ import {
   type FormField,
 } from '@/components/module-page'
 import { DocumentLink } from '@/components/document-link'
+import { ExpiryBadge } from '@/components/expiry-badge'
 import {
   deleteCooperationDocument,
   listCooperationDocuments,
@@ -141,7 +142,12 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
               Judul: row.title,
               Tipe: row.documentType,
               Nomor: row.documentNumber ?? '-',
-              'Masa berlaku': `${formatDate(row.startDate)} – ${formatDate(row.endDate)}`,
+              'Masa berlaku': (
+                <div className="space-y-1">
+                  <p>{`${formatDate(row.startDate)} – ${formatDate(row.endDate)}`}</p>
+                  <ExpiryBadge endDate={row.endDate} />
+                </div>
+              ),
               Validasi: (
                 <div>
                   <span

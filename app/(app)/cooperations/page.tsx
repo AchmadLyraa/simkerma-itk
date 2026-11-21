@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { DataTable, EmptyState, ModulePage, type FormField } from '@/components/module-page'
 import {
   createCooperation,
+  getCooperationFilterOptions,
   getCooperationRegions,
   getCooperations,
   getTridharmaCategories,
@@ -14,21 +15,66 @@ import { getScopedOrganizationalUnits } from '@/app/actions/organizational-units
 import { errorMessage } from '@/lib/error-message'
 import { canInputRole } from '@/lib/roles'
 
+type Filters = NonNullable<Parameters<typeof getCooperations>[0]>
+
+const EMPTY_FILTERS: Filters = {
+  q: '',
+  partnerId: '',
+  regionId: '',
+  unitId: '',
+  documentType: '',
+  validation: '',
+  expiry: '',
+  year: '',
+  activityType: '',
+}
+
 const split = (value?: string) => (value ? value.split(',') : [])
 const formatDate = (value?: Date | string | null) =>
   value ? new Date(value).toLocaleDateString('id-ID') : '-'
+
+const inputClass = 'h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-xs'
+
+function Select({
+  label,
+  value,
+  onChange,
+  options,
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  options: { label: string; value: string }[]
+}) {
+  return (
+    <label className="grid gap-1">
+      <span className="text-[11px] font-semibold text-slate-500">{label}</span>
+      <select value={value} onChange={(e) => onChange(e.target.value)} className={inputClass}>
+        <option value="">Semua</option>
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
 
 export default function CooperationsPage() {
   const [rows, setRows] = useState<any[]>([])
   const [partners, setPartners] = useState<any[]>([])
   const [units, setUnits] = useState<any[]>([])
+  const [filterUnits, setFilterUnits] = useState<any[]>([])
   const [regions, setRegions] = useState<any[]>([])
   const [tridharma, setTridharma] = useState<any[]>([])
   const [role, setRole] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [draft, setDraft] = useState<Filters>(EMPTY_FILTERS)
+  const [applied, setApplied] = useState<Filters>(EMPTY_FILTERS)
 
   const load = () =>
-    getCooperations()
+    getCooperations(applied)
       .then((data) => {
         setRows(data)
         setError(null)
@@ -40,16 +86,25 @@ export default function CooperationsPage() {
 
   useEffect(() => {
     load()
+  }, [applied])
+
+  useEffect(() => {
     getCurrentUser()
       .then((user) => setRole(user ? String(user.role) : null))
       .catch(() => setRole(null))
     getPartners().then(setPartners).catch(() => setPartners([]))
     getScopedOrganizationalUnits().then(setUnits).catch(() => setUnits([]))
+    getCooperationFilterOptions()
+      .then((o) => setFilterUnits(o.units))
+      .catch(() => setFilterUnits([]))
     getCooperationRegions().then(setRegions).catch(() => setRegions([]))
     getTridharmaCategories().then(setTridharma).catch(() => setTridharma([]))
   }, [])
 
   const canCreate = canInputRole(role)
+  const setField = (name: keyof Filters, value: string) =>
+    setDraft((prev) => ({ ...prev, [name]: value }))
+  const filtered = Object.values(applied).some((v) => v)
 
   const fields: FormField[] = [
     { name: 'name', label: 'Nama kerja sama', required: true },
@@ -96,7 +151,7 @@ export default function CooperationsPage() {
   return (
     <ModulePage
       title="Kerja sama"
-      description="Arsip kerja sama ITK: mitra, periode, prodi terlibat, tridharma, dan wilayah."
+      description="Arsip kerja sama ITK: cari berdasarkan mitra, wilayah, unit, dokumen, tahun, dan kegiatan."
       error={error}
       fields={canCreate ? fields : undefined}
       onSubmit={
@@ -119,6 +174,106 @@ export default function CooperationsPage() {
           : undefined
       }
     >
+      <div className="mb-6 rounded-xl border bg-white p-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <label className="grid gap-1">
+            <span className="text-[11px] font-semibold text-slate-500">
+              Cari nama kerja sama atau mitra
+            </span>
+            <input
+              value={draft.q ?? ''}
+              onChange={(e) => setField('q', e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') setApplied(draft)
+              }}
+              className={inputClass}
+            />
+          </label>
+          <Select
+            label="Mitra"
+            value={draft.partnerId ?? ''}
+            onChange={(v) => setField('partnerId', v)}
+            options={partners.map((x) => ({ label: x.name, value: x.id }))}
+          />
+          <Select
+            label="Wilayah"
+            value={draft.regionId ?? ''}
+            onChange={(v) => setField('regionId', v)}
+            options={regions.map((x) => ({ label: x.name, value: x.id }))}
+          />
+          <Select
+            label="Unit pemilik"
+            value={draft.unitId ?? ''}
+            onChange={(v) => setField('unitId', v)}
+            options={filterUnits.map((x) => ({ label: x.name, value: x.id }))}
+          />
+          <Select
+            label="Tipe dokumen"
+            value={draft.documentType ?? ''}
+            onChange={(v) => setField('documentType', v)}
+            options={['MOU', 'PKS', 'IA'].map((x) => ({ label: x, value: x }))}
+          />
+          <Select
+            label="Masa berlaku dokumen"
+            value={draft.expiry ?? ''}
+            onChange={(v) => setField('expiry', v)}
+            options={[
+              { label: 'Aktif (lebih dari 6 bulan)', value: 'AKTIF' },
+              { label: 'Segera habis (6 bulan)', value: 'SEGERA_HABIS' },
+              { label: 'Kritis (3 bulan)', value: 'KRITIS' },
+              { label: 'Kedaluwarsa', value: 'KEDALUWARSA' },
+            ]}
+          />
+          <Select
+            label="Validasi dokumen"
+            value={draft.validation ?? ''}
+            onChange={(v) => setField('validation', v)}
+            options={[
+              { label: 'Menunggu validasi', value: 'MENUNGGU_VALIDASI' },
+              { label: 'Tervalidasi', value: 'TERVALIDASI' },
+              { label: 'Ditolak', value: 'DITOLAK' },
+            ]}
+          />
+          <label className="grid gap-1">
+            <span className="text-[11px] font-semibold text-slate-500">Tahun mulai</span>
+            <input
+              value={draft.year ?? ''}
+              onChange={(e) => setField('year', e.target.value)}
+              placeholder="mis. 2025"
+              inputMode="numeric"
+              className={inputClass}
+            />
+          </label>
+          <label className="grid gap-1">
+            <span className="text-[11px] font-semibold text-slate-500">
+              Jenis kegiatan (mis. Magang)
+            </span>
+            <input
+              value={draft.activityType ?? ''}
+              onChange={(e) => setField('activityType', e.target.value)}
+              className={inputClass}
+            />
+          </label>
+        </div>
+        <div className="mt-4 flex gap-2">
+          <button
+            onClick={() => setApplied(draft)}
+            className="rounded-lg bg-[#087f72] px-4 py-2 text-xs font-semibold text-white"
+          >
+            Terapkan
+          </button>
+          <button
+            onClick={() => {
+              setDraft(EMPTY_FILTERS)
+              setApplied(EMPTY_FILTERS)
+            }}
+            className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold"
+          >
+            Reset
+          </button>
+        </div>
+      </div>
+
       {rows.length > 0 ? (
         <DataTable
           columns={['Nama', 'Mitra', 'Periode', 'Wilayah', 'Aksi']}
@@ -146,7 +301,11 @@ export default function CooperationsPage() {
           }))}
         />
       ) : (
-        !error && <EmptyState text="Belum ada kerja sama." />
+        !error && (
+          <EmptyState
+            text={filtered ? 'Tidak ada kerja sama yang cocok dengan filter.' : 'Belum ada kerja sama.'}
+          />
+        )
       )}
     </ModulePage>
   )
