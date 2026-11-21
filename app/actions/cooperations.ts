@@ -81,7 +81,7 @@ export async function getCooperationById(id: string) {
       region: true,
       studyPrograms: { include: { organizationalUnit: true } },
       tridharmaCategories: { include: { tridharmaCategory: true } },
-      documents: true,
+      documents: { orderBy: { createdAt: 'desc' } },
       activities: true,
     },
   })
@@ -118,7 +118,6 @@ export async function createCooperation(input: CooperationInput) {
     if (!input.name?.trim()) throw new Error('Nama kerja sama wajib diisi')
 
     const ids = await scopedOrganizationalUnitIds(scope)
-    if (ids && !ids.includes(ownerUnitId)) throw new Error('FORBIDDEN_SCOPE')
     if (isAdmin(role)) {
       const unit = await prisma.organizationalUnit.findUnique({
         where: { id: ownerUnitId },
@@ -154,7 +153,6 @@ export async function createCooperation(input: CooperationInput) {
         regionId: input.regionId || undefined,
         startDate: input.startDate ? new Date(input.startDate) : undefined,
         endDate: input.endDate ? new Date(input.endDate) : undefined,
-        status: 'APPROVED',
         studyPrograms: programIds.length
           ? {
               create: programIds.map((organizationalUnitId) => ({

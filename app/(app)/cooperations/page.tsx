@@ -14,10 +14,6 @@ import { getScopedOrganizationalUnits } from '@/app/actions/organizational-units
 import { errorMessage } from '@/lib/error-message'
 import { canInputRole } from '@/lib/roles'
 
-const statusLabel: Record<string, string> = {
-  APPROVED: 'Aktif',
-}
-
 const split = (value?: string) => (value ? value.split(',') : [])
 const formatDate = (value?: Date | string | null) =>
   value ? new Date(value).toLocaleDateString('id-ID') : '-'
@@ -125,12 +121,11 @@ export default function CooperationsPage() {
     >
       {rows.length > 0 ? (
         <DataTable
-          columns={['Nama', 'Mitra', 'Periode', 'Status', 'Wilayah', 'Aksi']}
+          columns={['Nama', 'Mitra', 'Periode', 'Wilayah', 'Aksi']}
           rows={rows.map((row) => ({
             Nama: row.name,
             Mitra: row.partner?.name ?? '-',
             Periode: `${formatDate(row.startDate)} – ${formatDate(row.endDate)}`,
-            Status: statusLabel[row.status] ?? row.status,
             Wilayah: row.region?.name ?? '-',
             Aksi: (
               <span className="flex gap-3">

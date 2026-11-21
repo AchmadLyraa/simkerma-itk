@@ -24,11 +24,14 @@ export function validateDocumentInput(input: {
   const source = input.documentSource ?? 'LINK'
   if (source === 'LINK') {
     if (!input.fileUrl) throw new Error('URL dokumen wajib diisi')
+    let valid = false
     try {
-      new URL(input.fileUrl)
+      const { protocol } = new URL(input.fileUrl)
+      valid = protocol === 'https:' || protocol === 'http:'
     } catch {
-      throw new Error('URL dokumen tidak valid')
+      valid = false
     }
+    if (!valid) throw new Error('URL dokumen harus berupa link http:// atau https://')
     return source
   }
   throw new Error('UPLOAD_REQUIRES_OBJECT_STORAGE_INTEGRATION')

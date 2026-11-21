@@ -88,18 +88,6 @@ export async function getActivityParticipants(activityId: string) {
   }))
 }
 
-export async function getActivities() {
-  await requireScope()
-  return prisma.cooperationActivity.findMany({
-    include: {
-      cooperation: { include: { partner: true } },
-      participants: true,
-      documents: true,
-    },
-    orderBy: { startDate: 'desc' },
-  })
-}
-
 export async function createActivity(input: ActivityInput) {
   return safe(async () => {
     const scope = await requireScope()

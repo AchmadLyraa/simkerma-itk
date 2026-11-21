@@ -37,8 +37,6 @@ async function ensureUnit(name: string, type: UnitType, parentId: string) {
 
 async function main() {
   const email = (process.env.SEED_ADMIN_EMAIL ?? 'admin@simkerma.test').trim().toLowerCase()
-  // const password = process.env.SEED_ADMIN_PASSWORD
-  // if (!password || password.length < 8) throw new Error('Isi SEED_ADMIN_PASSWORD (minimal 8 karakter) di .env')
 
   for (const name of [
     'SUPER_ADMIN',

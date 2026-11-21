@@ -10,14 +10,9 @@ import {
   updateCooperation,
 } from '@/app/actions/cooperations'
 import { getScopedOrganizationalUnits } from '@/app/actions/organizational-units'
-import { listCooperationDocuments } from '@/app/actions/documents'
 import { ActionModal, DataTable, EmptyState, ModulePage, type FormField } from '@/components/module-page'
 import { DocumentLink } from '@/components/document-link'
 import { CalendarCheck, ChevronRight, FileText } from 'lucide-react'
-
-const statusLabel: Record<string, string> = {
-  APPROVED: 'Aktif',
-}
 
 const formatDate = (value?: Date | string | null) =>
   value ? new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium' }).format(new Date(value)) : '-'
@@ -41,19 +36,14 @@ export default function CooperationDetailPage({ params }: { params: Promise<{ id
   const [units, setUnits] = useState<any[]>([])
   const [regions, setRegions] = useState<any[]>([])
   const [tridharma, setTridharma] = useState<any[]>([])
-  const [docs, setDocs] = useState<any[]>([])
 
-  const load = (id: string) => {
-    listCooperationDocuments(id)
-      .then(setDocs)
-      .catch(() => setDocs([]))
-    return getCooperationById(id)
+  const load = (id: string) =>
+    getCooperationById(id)
       .then((data) => {
         setRow(data)
         setError(null)
       })
       .catch(() => setError('Kerja sama tidak ditemukan.'))
-  }
 
   useEffect(() => {
     params.then(({ id }) => load(id))
@@ -147,8 +137,7 @@ export default function CooperationDetailPage({ params }: { params: Promise<{ id
               </Link>
 
               <div className="rounded-xl border bg-white p-5">
-                <p className="text-xs text-slate-500">Status</p>
-                <p className="mt-2 font-bold">{statusLabel[row.status] ?? row.status}</p>
+                <p className="text-xs text-slate-500">Pengelolaan</p>
                 {row.canEdit ? (
                   <div className="mt-4 flex flex-wrap gap-2">
                     <button
@@ -186,10 +175,10 @@ export default function CooperationDetailPage({ params }: { params: Promise<{ id
             </div>
 
             <h2 className="mb-3 mt-8 text-lg font-bold">Dokumen</h2>
-            {docs.length > 0 ? (
+            {row.documents.length > 0 ? (
               <DataTable
                 columns={['Judul', 'Tipe', 'Nomor', 'Link']}
-                rows={docs.map((d: any) => ({
+                rows={row.documents.map((d: any) => ({
                   Judul: d.title,
                   Tipe: d.documentType,
                   Nomor: d.documentNumber ?? '-',

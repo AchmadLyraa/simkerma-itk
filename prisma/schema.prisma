@@ -120,16 +120,6 @@ model TridharmaCategory {
   @@map("tridharma_categories")
 }
 
-// Status approval workflow: Prodi -> Jurusan -> Fakultas -> Institut
-enum CooperationStatus {
-  DRAFT
-  SUBMITTED_JURUSAN
-  SUBMITTED_FAKULTAS
-  SUBMITTED_INSTITUT
-  APPROVED
-  LOCKED
-  REJECTED
-}
 
 model Cooperation {
   id     String @id @default(uuid())
@@ -145,7 +135,6 @@ model Cooperation {
   regionId String?            @map("region_id")
   region   CooperationRegion? @relation(fields: [regionId], references: [id])
 
-  status  CooperationStatus @default(DRAFT)
   notes   String?
 
   // Kontak khusus yang tercantum di dokumen PKS — TERPISAH dari partner_contacts

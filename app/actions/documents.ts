@@ -12,18 +12,23 @@ import { safe } from '@/lib/error-message'
 import { deleteObject } from '@/lib/s3'
 import { validateDocumentInput, type DocumentSource } from '@/lib/documents'
 
-// Baca terbuka: cukup login.
+// Baca terbuka: cukup login. canEdit hanya untuk tombol UI; penjaga sebenarnya ada di action tulis.
 export async function listCooperationDocuments(cooperationId: string) {
-  await requireScope()
+  const scope = await requireScope()
   const cooperation = await prisma.cooperation.findUnique({
     where: { id: cooperationId },
-    select: { id: true },
+    select: { organizationalUnitId: true },
   })
   if (!cooperation) throw new Error('NOT_FOUND')
-  return prisma.cooperationDocument.findMany({
+  const ids = await scopedOrganizationalUnitIds(scope)
+  const canEdit =
+    canInputCooperation(String(scope.role)) &&
+    (ids === undefined || ids.includes(cooperation.organizationalUnitId))
+  const documents = await prisma.cooperationDocument.findMany({
     where: { cooperationId },
     orderBy: { createdAt: 'desc' },
   })
+  return { canEdit, documents }
 }
 
 export async function deleteCooperationDocument(id: string) {

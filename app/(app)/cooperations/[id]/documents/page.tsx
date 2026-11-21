@@ -9,7 +9,6 @@ import {
   type FormField,
 } from '@/components/module-page'
 import { DocumentLink } from '@/components/document-link'
-import { getCooperationById } from '@/app/actions/cooperations'
 import {
   deleteCooperationDocument,
   listCooperationDocuments,
@@ -67,20 +66,18 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
   const [error, setError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<any>(null)
 
-  const load = (cooperationId: string) => {
-    getCooperationById(cooperationId)
-      .then((c) => setCanEdit(c.canEdit))
-      .catch(() => setCanEdit(false))
-    return listCooperationDocuments(cooperationId)
+  const load = (cooperationId: string) =>
+    listCooperationDocuments(cooperationId)
       .then((data) => {
-        setRows(data)
+        setRows(data.documents)
+        setCanEdit(data.canEdit)
         setError(null)
       })
       .catch((e) => {
         setRows([])
+        setCanEdit(false)
         setError(errorMessage(e))
       })
-  }
 
   const done = async (result: unknown) => {
     await load(id)
@@ -108,6 +105,10 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
                 const form = new FormData()
                 form.set('cooperationId', id)
                 for (const [key, value] of Object.entries(data)) form.set(key, value)
+                // Induk hanya berlaku untuk PKS dan IA. Nilai sisa dari tipe sebelumnya dibuang.
+                if (data.documentType !== 'PKS' && data.documentType !== 'IA') {
+                  form.delete('parentDocumentId')
+                }
                 if (data.documentSource === 'UPLOAD' && files.file) {
                   form.set('file', files.file)
                 }
