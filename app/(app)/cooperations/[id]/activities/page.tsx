@@ -90,6 +90,7 @@ export default function CooperationActivitiesPage({ params }: { params: Promise<
               Aksi: (
                 <span className="flex gap-3">
                   <Link className="font-semibold text-[#087f72]" href={`/activities/${row.id}/participants`}>Peserta</Link>
+                  <Link className="font-semibold text-[#087f72]" href={`/activities/${row.id}/documents`}>Dokumen</Link>
                   {row.canEdit && (
                     <button className="font-semibold text-[#087f72]" onClick={() => setEditing(row)}>Ubah</button>
                   )}

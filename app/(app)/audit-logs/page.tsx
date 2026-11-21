@@ -37,6 +37,7 @@ const actionLabel: Record<string, string> = {
   'document.create': 'Tambah dokumen',
   'document.delete': 'Hapus dokumen',
   'activity_document.create': 'Tambah dokumen kegiatan',
+  'activity_document.delete': 'Hapus dokumen kegiatan',
   'document.validate': 'Validasi dokumen',
   'document.reject': 'Tolak dokumen',
   'activity_document.validate': 'Validasi dokumen kegiatan',

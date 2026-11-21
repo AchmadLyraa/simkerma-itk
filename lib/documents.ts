@@ -42,6 +42,39 @@ function text(formData: FormData, name: string) {
   return typeof value === 'string' ? value.trim() : ''
 }
 
+type FileInput = {
+  fileUrl?: string
+  filePath?: string
+  mimeType?: string
+  fileSize?: number
+}
+
+// Baca link atau file dari form. File langsung diunggah ke S3 di sini,
+// jadi semua validasi lain harus selesai SEBELUM fungsi ini dipanggil.
+async function readFileInput(
+  formData: FormData,
+  source: DocumentSource,
+  keyPrefix: string,
+): Promise<FileInput> {
+  if (source === 'LINK') {
+    const fileUrl = text(formData, 'fileUrl')
+    validateDocumentInput({ documentSource: 'LINK', fileUrl })
+    return { fileUrl }
+  }
+  const file = formData.get('file')
+  if (!(file instanceof File) || file.size === 0) {
+    throw new Error('Pilih file yang akan diunggah')
+  }
+  if (file.size > MAX_FILE_SIZE) throw new Error('Ukuran file maksimal 10 MB')
+  if (!ALLOWED_TYPES.includes(file.type)) {
+    throw new Error('Tipe file harus PDF, Word, PNG, atau JPG')
+  }
+  const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_')
+  const filePath = `${keyPrefix}/${randomUUID()}-${safeName}`
+  await putObject(filePath, Buffer.from(await file.arrayBuffer()), file.type)
+  return { filePath, mimeType: file.type, fileSize: file.size }
+}
+
 function optionalDate(formData: FormData, name: string) {
   const value = text(formData, name)
   if (!value) return undefined
@@ -124,29 +157,11 @@ export async function saveCooperationDocument(scope: Scope, formData: FormData) 
     endDate,
   })
 
-  let fileUrl: string | undefined
-  let filePath: string | undefined
-  let mimeType: string | undefined
-  let fileSize: number | undefined
-
-  if (source === 'LINK') {
-    fileUrl = text(formData, 'fileUrl')
-    validateDocumentInput({ documentSource: 'LINK', fileUrl })
-  } else {
-    const file = formData.get('file')
-    if (!(file instanceof File) || file.size === 0) {
-      throw new Error('Pilih file yang akan diunggah')
-    }
-    if (file.size > MAX_FILE_SIZE) throw new Error('Ukuran file maksimal 10 MB')
-    if (!ALLOWED_TYPES.includes(file.type)) {
-      throw new Error('Tipe file harus PDF, Word, PNG, atau JPG')
-    }
-    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_')
-    filePath = `cooperations/${cooperationId}/${randomUUID()}-${safeName}`
-    await putObject(filePath, Buffer.from(await file.arrayBuffer()), file.type)
-    mimeType = file.type
-    fileSize = file.size
-  }
+  const { fileUrl, filePath, mimeType, fileSize } = await readFileInput(
+    formData,
+    source,
+    `cooperations/${cooperationId}`,
+  )
 
   const document = await prisma.cooperationDocument.create({
     data: {
@@ -177,9 +192,60 @@ export async function saveCooperationDocument(scope: Scope, formData: FormData) 
   return document
 }
 
+export async function saveActivityDocument(scope: Scope, formData: FormData) {
+  if (!canInputCooperation(String(scope.role))) throw new Error('FORBIDDEN')
+  const activityId = text(formData, 'activityId')
+  const title = text(formData, 'title')
+  const source = text(formData, 'documentSource')
+
+  if (!title) throw new Error('Judul dokumen wajib diisi')
+  if (source !== 'LINK' && source !== 'UPLOAD') throw new Error('Pilih sumber dokumen')
+
+  const activity = await prisma.cooperationActivity.findUnique({
+    where: { id: activityId },
+    select: { id: true, organizationalUnitId: true },
+  })
+  if (!activity) throw new Error('NOT_FOUND')
+  const ids = await scopedOrganizationalUnitIds(scope)
+  if (ids && !ids.includes(activity.organizationalUnitId)) {
+    throw new Error('FORBIDDEN_SCOPE')
+  }
+
+  const { fileUrl, filePath, mimeType, fileSize } = await readFileInput(
+    formData,
+    source,
+    `activities/${activityId}`,
+  )
+
+  const document = await prisma.activityDocument.create({
+    data: {
+      activityId,
+      title,
+      documentType: text(formData, 'documentType') || undefined,
+      documentSource: source,
+      fileUrl,
+      filePath,
+      mimeType,
+      fileSize,
+      uploadedById: scope.userId,
+    },
+  })
+  await writeAuditLog({
+    userId: scope.userId,
+    action: 'activity_document.create',
+    entityType: 'ActivityDocument',
+    entityId: document.id,
+    newValue: document,
+  })
+  revalidatePath('/')
+  return document
+}
+
 // URL tujuan untuk membuka dokumen: link langsung, atau link sementara dari S3.
 export async function resolveDocumentUrl(_scope: Scope, id: string) {
-  const document = await prisma.cooperationDocument.findUnique({ where: { id } })
+  const document =
+    (await prisma.cooperationDocument.findUnique({ where: { id } })) ??
+    (await prisma.activityDocument.findUnique({ where: { id } }))
   if (!document) throw new Error('NOT_FOUND')
   if (document.documentSource === 'UPLOAD') {
     if (!document.filePath) throw new Error('File tidak ditemukan')

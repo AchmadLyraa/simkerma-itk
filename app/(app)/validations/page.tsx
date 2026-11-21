@@ -118,16 +118,7 @@ export default function ValidationsPage() {
                   Dokumen: (
                     <span className="flex items-center gap-3">
                       {d.title}
-                      {d.fileUrl && (
-                        <a
-                          href={d.fileUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="font-semibold text-[#087f72]"
-                        >
-                          Buka
-                        </a>
-                      )}
+                      <DocumentLink id={d.id} />
                     </span>
                   ),
                   Kegiatan: d.activity.activityName,

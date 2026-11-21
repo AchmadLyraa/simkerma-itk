@@ -11,7 +11,6 @@ import {
 import { writeAuditLog } from '@/lib/audit'
 import { safe } from '@/lib/error-message'
 import { deleteObject } from '@/lib/s3'
-import { validateDocumentInput, type DocumentSource } from '@/lib/documents'
 
 // Baca terbuka: cukup login. canEdit hanya untuk tombol UI; penjaga sebenarnya ada di action tulis.
 export async function listCooperationDocuments(cooperationId: string) {
@@ -30,6 +29,29 @@ export async function listCooperationDocuments(cooperationId: string) {
     orderBy: { createdAt: 'desc' },
   })
   return { canEdit, documents }
+}
+
+export async function listActivityDocuments(activityId: string) {
+  const scope = await requireScope()
+  const activity = await prisma.cooperationActivity.findUnique({
+    where: { id: activityId },
+    select: { activityName: true, cooperationId: true, organizationalUnitId: true },
+  })
+  if (!activity) throw new Error('NOT_FOUND')
+  const ids = await scopedOrganizationalUnitIds(scope)
+  const canEdit =
+    canInputCooperation(String(scope.role)) &&
+    (ids === undefined || ids.includes(activity.organizationalUnitId))
+  const documents = await prisma.activityDocument.findMany({
+    where: { activityId },
+    orderBy: { createdAt: 'desc' },
+  })
+  return {
+    canEdit,
+    activityName: activity.activityName,
+    cooperationId: activity.cooperationId,
+    documents,
+  }
 }
 
 export async function deleteCooperationDocument(id: string) {
@@ -68,50 +90,33 @@ export async function deleteCooperationDocument(id: string) {
   })
 }
 
-export async function createActivityDocument(input: {
-  activityId: string
-  title: string
-  documentSource?: DocumentSource
-  filePath?: string
-  fileUrl?: string
-  mimeType?: string
-  fileSize?: number
-  documentType?: string
-}) {
+export async function deleteActivityDocument(id: string) {
   return safe(async () => {
     const scope = await requireScope()
     if (!canInputCooperation(String(scope.role))) throw new Error('FORBIDDEN')
-    if (!input.title?.trim()) throw new Error('Judul dokumen wajib diisi')
-    const documentSource = validateDocumentInput(input)
-    const activity = await prisma.cooperationActivity.findUnique({
-      where: { id: input.activityId },
-      select: { id: true, organizationalUnitId: true },
+    const document = await prisma.activityDocument.findUnique({
+      where: { id },
+      include: { activity: { select: { organizationalUnitId: true } } },
     })
-    if (!activity) throw new Error('NOT_FOUND')
+    if (!document) throw new Error('NOT_FOUND')
     const ids = await scopedOrganizationalUnitIds(scope)
-    if (ids && !ids.includes(activity.organizationalUnitId)) {
+    if (ids && !ids.includes(document.activity.organizationalUnitId)) {
       throw new Error('FORBIDDEN_SCOPE')
     }
-    const row = await prisma.activityDocument.create({
-      data: {
-        activityId: input.activityId,
-        title: input.title.trim(),
-        documentSource,
-        filePath: input.filePath,
-        fileUrl: input.fileUrl,
-        mimeType: input.mimeType,
-        fileSize: input.fileSize,
-        documentType: input.documentType,
-        uploadedById: scope.userId,
-      },
-    })
+    if (document.validationStatus === 'TERVALIDASI' && !isAdmin(String(scope.role))) {
+      throw new Error('Dokumen yang sudah divalidasi hanya dapat dihapus Super Admin.')
+    }
+    await prisma.activityDocument.delete({ where: { id } })
+    if (document.documentSource === 'UPLOAD' && document.filePath) {
+      await deleteObject(document.filePath).catch((e) => console.error(e))
+    }
     await writeAuditLog({
       userId: scope.userId,
-      action: 'activity_document.create',
+      action: 'activity_document.delete',
       entityType: 'ActivityDocument',
-      entityId: row.id,
-      newValue: row,
+      entityId: id,
+      oldValue: { title: document.title, activityId: document.activityId },
     })
-    return row
+    revalidatePath('/')
   })
 }
