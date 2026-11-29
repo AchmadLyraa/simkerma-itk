@@ -78,6 +78,8 @@ export async function updateOrganizationalUnit(id: string, input: { name?: strin
     if (finalType !== existing.type) {
       const children = await prisma.organizationalUnit.findMany({ where: { parentId: id }, select: { type: true } })
       if (children.some((c) => parentTypeOf[c.type] !== finalType)) throw new Error('Tipe tidak dapat diubah: unit anak tidak akan sesuai hierarki')
+      const boundUsers = await prisma.userOrganizationalUnit.count({ where: { organizationalUnitId: id } })
+      if (boundUsers > 0) throw new Error('Tipe tidak dapat diubah: unit masih memiliki pengguna dengan role terikat tipe unit')
     }
     const row = await prisma.organizationalUnit.update({
       where: { id },
@@ -92,9 +94,34 @@ export async function updateOrganizationalUnit(id: string, input: { name?: strin
 export async function deleteOrganizationalUnit(id: string) {
   return safe(async () => {
     const scope = await requireAdmin()
-    const existing = await prisma.organizationalUnit.findUnique({ where: { id }, include: { children: true, userScopes: true } })
+    const existing = await prisma.organizationalUnit.findUnique({
+      where: { id },
+      include: {
+        _count: {
+          select: {
+            children: true,
+            userScopes: true,
+            cooperations: true,
+            cooperationStudyPrograms: true,
+            activities: true,
+            participants: true,
+            partners: true,
+          },
+        },
+      },
+    })
     if (!existing) throw new Error('NOT_FOUND')
-    if (existing.children.length || existing.userScopes.length) throw new Error('UNIT_IN_USE')
+    const usage: [number, string][] = [
+      [existing._count.children, 'unit anak'],
+      [existing._count.userScopes, 'pengguna'],
+      [existing._count.cooperations, 'kerja sama'],
+      [existing._count.cooperationStudyPrograms, 'keterlibatan prodi di kerja sama'],
+      [existing._count.activities, 'kegiatan'],
+      [existing._count.participants, 'peserta'],
+      [existing._count.partners, 'mitra'],
+    ]
+    const used = usage.filter(([count]) => count > 0).map(([count, label]) => `${count} ${label}`)
+    if (used.length) throw new Error(`Unit masih dipakai: ${used.join(', ')}.`)
     await prisma.organizationalUnit.delete({ where: { id } })
     await writeAuditLog({ userId: scope.userId, action: 'org_unit.delete', entityType: 'OrganizationalUnit', entityId: id, oldValue: { name: existing.name, type: existing.type, parentId: existing.parentId } })
     revalidatePath('/organizational-units')

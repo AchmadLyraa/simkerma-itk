@@ -71,7 +71,7 @@ export default async function AuditLogsPage() {
   }))
 
   return (
-    <ModulePage title="Audit log" description="Histori perubahan read-only dalam scope organisasi Anda.">
+    <ModulePage title="Audit log" description="Histori perubahan seluruh sistem (hanya lihat).">
       {rows.length > 0 ? <DataTable columns={['Waktu', 'Aktor', 'Entitas', 'Aksi', 'Ringkasan']} rows={rows} /> : <EmptyState text="Belum ada histori perubahan." />}
     </ModulePage>
   )

@@ -22,7 +22,7 @@ const links = [
   { href: '/validations', label: 'Validasi', icon: ClipboardCheck, roles: ['SUPER_ADMIN', 'PENGELOLA_LPPM'] },
   { href: '/organizational-units', label: 'Unit organisasi', icon: Building2, roles: ['SUPER_ADMIN'] },
   { href: '/users', label: 'Pengguna', icon: Users, roles: ['SUPER_ADMIN'] },
-  { href: '/audit-logs', label: 'Audit log', icon: FileText, roles: ALL },
+  { href: '/audit-logs', label: 'Audit log', icon: FileText, roles: ['SUPER_ADMIN'] },
 ]
 
 const roleLabel: Record<string, string> = {

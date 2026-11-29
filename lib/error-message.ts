@@ -3,7 +3,6 @@ const messages: Record<string, string> = {
   FORBIDDEN: 'Anda tidak memiliki izin untuk tindakan ini.',
   FORBIDDEN_SCOPE: 'Data berada di luar scope organisasi Anda.',
   NOT_FOUND: 'Data tidak ditemukan.',
-  UNIT_IN_USE: 'Unit masih memiliki unit anak atau pengguna terkait.',
   UPLOAD_REQUIRES_OBJECT_STORAGE_INTEGRATION: 'Upload file belum tersedia. Gunakan link dokumen.',
 }
 
