@@ -1,177 +1,88 @@
-# SIMKERMA
+# SIMKERMA ITK
 
-Cooperation management system for a university. It manages partners,
-cooperations, multi-level approval, documents, activities, participants,
-organizational units, users, role-based access, and an audit log.
+Arsip dokumen kerja sama Institut Teknologi Kalimantan (MOU, PKS, IA) yang sudah final dan ditandatangani. Sistem ini hanya untuk pendataan dan pengarsipan. Tidak ada pengajuan berjenjang dan tidak ada penyusunan draf.
+
+## Fitur
+
+- Mitra dan kontak
+- Kerja sama: periode, wilayah, tridharma, prodi terlibat
+- Dokumen kerja sama (MOU, PKS, IA): link atau unggah file ke S3, dengan relasi dokumen induk
+- Kegiatan, peserta, dan dokumen kegiatan (laporan pelaksanaan)
+- Validasi dokumen oleh LPPM
+- Dashboard dengan peringatan dini masa berlaku dokumen
+- Filter metadata di daftar kerja sama
+- Struktur organisasi, pengguna, dan audit log
+
+## Hak akses
+
+| Role | Lihat semua | Input, ubah, hapus | Validasi |
+|---|---|---|---|
+| Pengelola Prodi, Jurusan, Fakultas | ya | unit sendiri dan turunannya | tidak |
+| Pengelola LPPM | ya | tidak | ya |
+| Pengelola Institut | ya | tidak | tidak |
+| Super Admin | ya | semua | ya |
+
+Hak tulis selalu dua syarat: role boleh input, dan data milik unit sendiri atau turunannya. Dokumen yang sudah tervalidasi hanya bisa dihapus Super Admin. Audit log hanya untuk Super Admin.
+
+## Aturan dokumen
+
+- MOU tidak punya induk. PKS hanya mengacu ke MOU. IA mengacu ke MOU atau PKS. Induk harus pada kerja sama yang sama, dan rentang tanggal anak tidak boleh keluar dari induk.
+- Tanggal berakhir wajib untuk MOU dan PKS, opsional untuk IA.
+- Semua dokumen mulai dari status Menunggu validasi. LPPM memvalidasi atau menolak (penolakan wajib beralasan). Dokumen ditolak: hapus lalu unggah ulang.
+- Peringatan dini dihitung dari tanggal berakhir dokumen: Kritis (3 bulan atau kurang, merah), Segera habis (3 sampai 6 bulan, kuning), Aktif (lebih dari 6 bulan), Kedaluwarsa. Ambang ada di `lib/document-status.ts`.
+- Dokumen yang ditolak tidak dihitung di dashboard. Dokumen yang belum divalidasi tetap dihitung.
 
 ## Stack
 
-- Next.js 16 (App Router) and React 19
-- TypeScript
-- Prisma 7 with PostgreSQL
-- Tailwind CSS v4
-- S3-compatible object storage for uploaded documents (optional)
+Next.js 16 (App Router), React 19, TypeScript, Tailwind v4, Prisma 7 + PostgreSQL, penyimpanan S3-compatible, pnpm. Auth memakai cookie sesi bertanda tangan HMAC (tanpa NextAuth).
 
-## Requirements
+## Menjalankan
 
-- Node.js 20.9 or newer
-- pnpm
-- A running PostgreSQL database (local or hosted)
-- An S3-compatible bucket, only if you want file upload (link documents work without it)
+Buat `.env` dengan variabel berikut:
 
-## Setup
-
-### 1. Install pnpm
-
-```bash
-npm install -g pnpm
+```
+DATABASE_URL=
+NEXTAUTH_SECRET=            # minimal 32 karakter, penanda tangan cookie sesi
+SEED_ADMIN_EMAIL=
+SEED_ADMIN_PASSWORD=        # minimal 8 karakter
+SEED_INSTITUTION_NAME=
+S3_ENDPOINT_URL=            # tanpa nama bucket
+S3_ACCESS_KEY=
+S3_SECRET_KEY=
+S3_BUCKET=
+S3_REGION=
 ```
 
-### 2. Install dependencies
+Lalu:
 
 ```bash
 pnpm install
-```
-
-### 3. Create the database
-
-Create an empty PostgreSQL database, for example:
-
-```bash
-createdb simkerma
-```
-
-### 4. Configure environment variables
-
-Create a file named `.env` in the project root:
-
-```env
-# Database
-DATABASE_URL="postgresql://USER:PASSWORD@localhost:5432/simkerma"
-
-# Session signing secret. Must be at least 32 characters.
-# Generate one with: openssl rand -base64 48
-NEXTAUTH_SECRET="replace-with-a-long-random-string"
-
-# First super admin account, created by the seed
-SEED_ADMIN_EMAIL="admin@example.com"
-SEED_ADMIN_PASSWORD="choose-a-password-of-8-or-more-characters"
-SEED_INSTITUTION_NAME="Institut Teknologi Kalimantan"
-
-# Object storage (only needed for file upload)
-S3_ENDPOINT_URL="https://sgp1.digitaloceanspaces.com"
-S3_ACCESS_KEY="your-access-key"
-S3_SECRET_KEY="your-secret-key"
-S3_BUCKET="your-bucket-name"
-S3_REGION="sgp1"
-```
-
-Notes:
-- `DATABASE_URL`, `NEXTAUTH_SECRET`, and `SEED_ADMIN_PASSWORD` are required.
-- `SEED_ADMIN_EMAIL` defaults to `admin@simkerma.test` if omitted.
-- `S3_ENDPOINT_URL` must not include the bucket name.
-- Never commit `.env`.
-
-### 5. Generate the Prisma client
-
-```bash
-pnpm prisma:generate
-```
-
-Run this again whenever `prisma/schema.prisma` changes.
-
-### 6. Create the database tables
-
-```bash
 pnpm exec prisma db push
-```
-
-This project does not use migration files. Do not run `db:reset` on a
-database that contains data, because it deletes everything.
-
-### 7. Seed initial data
-
-```bash
+pnpm exec prisma generate
 pnpm prisma:seed
-```
-
-The seed creates:
-- the five roles (SUPER_ADMIN, PENGELOLA_INSTITUT, PENGELOLA_FAKULTAS,
-  PENGELOLA_JURUSAN, PENGELOLA_PRODI)
-- cooperation regions and tridharma categories
-- partner categories
-- the root institution unit
-- the super admin account from your `.env`
-
-It is safe to run again, with one exception: the super admin account is
-deleted and recreated every time, using the password currently in `.env`.
-If that admin already created cooperations, documents, or approvals, the
-delete is refused by the database and the seed fails.
-
-### 8. Build and start
-
-For production:
-
-```bash
-pnpm build
-pnpm start
-```
-
-For development with hot reload:
-
-```bash
 pnpm dev
 ```
 
-The app runs at http://localhost:3000. Log in with the admin email and
-password from your `.env`.
+Tidak ada folder migrations. Skema dipush langsung dengan `db push`, dan `prisma generate` selalu dijalankan sesudahnya. Jangan pakai `migrate reset`. Seed aman dijalankan berulang: tidak menghapus data, hanya membuat role, master data, unit organisasi, dan admin bila belum ada.
 
-## First steps after logging in
+User LPPM dibuat lewat halaman Pengguna: role Pengelola LPPM, unit Institut Teknologi Kalimantan.
 
-1. Open "Unit organisasi" and create the structure:
-   Institution, then Faculty, then Department, then Study Program.
-   Each unit must have a parent of the type directly above it.
-2. Open "Pengguna" and create users. The role must match the unit type:
-   - PENGELOLA_INSTITUT: Institution
-   - PENGELOLA_FAKULTAS: Faculty
-   - PENGELOLA_JURUSAN: Department
-   - PENGELOLA_PRODI: Study Program
-3. Each manager logs in, adds partners, and creates cooperations.
+## Struktur singkat
 
-## Approval flow
+- `app/actions/`: Server Action, tempat semua aturan akses
+- `app/api/documents/`: unggah dan buka dokumen
+- `lib/rbac.ts`: scope dan cek hak (server). `lib/roles.ts`: helper role yang aman untuk client
+- `lib/document-status.ts`: ambang dan label masa berlaku serta validasi
+- `lib/documents.ts`: simpan dokumen, aturan induk, S3
+- `prisma/schema.prisma`, `prisma/seed.ts`
 
-A cooperation is submitted to the level directly above its creator.
-Each approval moves it up one level.
+## Utang teknis yang diketahui
 
-```
-Study Program -> Department -> Faculty -> Institute -> APPROVED
-```
-
-- A rejection requires a reason and sets the status to REJECTED.
-- The creator can reopen a rejected cooperation, edit it, and submit again.
-- Nobody can approve or reject a cooperation they created (super admin excepted).
-
-## Useful commands
-
-| Command | What it does |
-| --- | --- |
-| `pnpm dev` | Start the development server |
-| `pnpm build` | Production build |
-| `pnpm start` | Run the production build |
-| `pnpm prisma:generate` | Generate the Prisma client |
-| `pnpm prisma:studio` | Open a web UI to browse the database |
-| `pnpm prisma:seed` | Run the seed |
-| `pnpm exec tsc --noEmit` | Type check |
-| `pnpm lint` | Lint |
-
-## Troubleshooting
-
-- `Cannot find module '@/prisma/generated/client'`: run `pnpm prisma:generate`.
-- `relation "..." does not exist`: run `pnpm exec prisma db push`.
-- `NEXTAUTH_SECRET wajib diisi`: the secret is missing or shorter than 32 characters.
-- Seed says `Isi SEED_ADMIN_PASSWORD`: set it in `.env` (8 or more characters).
-- Login redirects back to `/login`: the cookie is signed with `NEXTAUTH_SECRET`;
-  changing the secret logs everyone out.
-- Upload fails: check the S3 variables, that the endpoint has no bucket name in it,
-  and that the access key has write permission.
-- Files larger than 10 MB, or types other than PDF, Word, PNG, and JPG, are rejected.
+- Tidak ada rate limit login dan tidak ada tes otomatis.
+- File S3 bisa yatim bila insert DB gagal setelah unggah.
+- Halaman client memakai pola `useEffect` dan banyak bertipe `any`.
+- Tabel `CooperationApproval`, `Permission`, `RolePermission` tidak dipakai.
+- Role Pengelola Institut hanya lihat. Hapus bila mitra menyatakan LPPM sama dengan Institut.
+- Tanggal mulai dan berakhir ada di kerja sama dan di dokumen. Peringatan dini memakai tanggal dokumen.
+- Belum jelas apakah IA sama dengan laporan kegiatan atau dokumen terpisah.
+- Data peserta (NIM/NIP) terlihat semua role.
