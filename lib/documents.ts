@@ -134,6 +134,9 @@ export async function saveCooperationDocument(scope: Scope, formData: FormData) 
   const issueDate = optionalDate(formData, 'issueDate')
   const startDate = optionalDate(formData, 'startDate')
   const endDate = optionalDate(formData, 'endDate')
+  if (!endDate && (documentType === 'MOU' || documentType === 'PKS')) {
+    throw new Error('Tanggal berakhir wajib diisi untuk MOU dan PKS')
+  }
   if (startDate && endDate && endDate < startDate) {
     throw new Error('Tanggal berakhir tidak boleh sebelum tanggal mulai')
   }

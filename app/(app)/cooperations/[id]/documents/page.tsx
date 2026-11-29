@@ -52,7 +52,12 @@ function buildFields(docs: any[]): FormField[] {
   },
   { name: 'issueDate', label: 'Tanggal terbit', type: 'date' },
   { name: 'startDate', label: 'Tanggal mulai berlaku', type: 'date' },
-  { name: 'endDate', label: 'Tanggal berakhir', type: 'date' },
+  {
+    name: 'endDate',
+    label: 'Tanggal berakhir',
+    type: 'date',
+    helpText: 'Wajib untuk MOU dan PKS, dipakai untuk peringatan masa berlaku.',
+  },
   {
     name: 'parentDocumentId',
     label: 'Dokumen induk (opsional)',
