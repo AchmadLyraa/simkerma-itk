@@ -55,3 +55,33 @@ export const validationBadgeClass: Record<ValidationStatus, string> = {
   TERVALIDASI: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
   DITOLAK: 'bg-red-50 text-red-700 ring-red-200',
 }
+
+const EXPIRY_URGENCY: Record<ExpiryStatus, number> = {
+  KRITIS: 4,
+  SEGERA_HABIS: 3,
+  KEDALUWARSA: 2,
+  AKTIF: 1,
+  TANPA_TANGGAL: 0,
+}
+
+// Status masa berlaku paling mendesak dari sekumpulan dokumen. null = tidak ada dokumen.
+export function mostUrgentExpiry(
+  endDates: (Date | string | null | undefined)[],
+): ExpiryStatus | null {
+  let result: ExpiryStatus | null = null
+  for (const endDate of endDates) {
+    const status = getExpiryStatus(endDate)
+    if (result === null || EXPIRY_URGENCY[status] > EXPIRY_URGENCY[result]) {
+      result = status
+    }
+  }
+  return result
+}
+
+// Ringkasan validasi: Ditolak > Menunggu > Tervalidasi. null = tidak ada dokumen.
+export function summarizeValidation(statuses: string[]): ValidationStatus | null {
+  if (statuses.length === 0) return null
+  if (statuses.includes('DITOLAK')) return 'DITOLAK'
+  if (statuses.includes('MENUNGGU_VALIDASI')) return 'MENUNGGU_VALIDASI'
+  return 'TERVALIDASI'
+}

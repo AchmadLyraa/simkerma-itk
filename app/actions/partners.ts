@@ -58,6 +58,15 @@ export async function addPartner(input: {
       throw new Error('Akun Anda belum memiliki unit organisasi')
     }
     if (!input.name?.trim()) throw new Error('Nama mitra wajib diisi')
+    const duplicate = await prisma.partner.findFirst({
+      where: { name: { equals: input.name.trim(), mode: 'insensitive' } },
+      select: { name: true, organizationalUnit: { select: { name: true } } },
+    })
+    if (duplicate) {
+      throw new Error(
+        `Mitra "${duplicate.name}" sudah terdaftar (milik ${duplicate.organizationalUnit.name}). Pakai mitra yang ada.`,
+      )
+    }
     const categoryId = input.categoryId ?? input.category
     if (!categoryId) throw new Error('Kategori mitra wajib diisi')
     const partner = await prisma.partner.create({

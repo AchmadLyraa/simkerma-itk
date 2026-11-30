@@ -157,7 +157,15 @@ export async function getCooperations(filters: CooperationFilters = {}) {
   if (filters.unitId) where.organizationalUnitId = filters.unitId
   const year = Number.parseInt(filters.year ?? '', 10)
   if (Number.isInteger(year) && year > 1900 && year < 2200) {
-    where.startDate = { gte: new Date(year, 0, 1), lt: new Date(year + 1, 0, 1) }
+    const range = { gte: new Date(year, 0, 1), lt: new Date(year + 1, 0, 1) }
+    where.AND = [
+      {
+        OR: [
+          { startDate: range },
+          { startDate: null, documents: { some: { startDate: range } } },
+        ],
+      },
+    ]
   }
   const activityType = filters.activityType?.trim()
   if (activityType) {
@@ -174,6 +182,7 @@ export async function getCooperations(filters: CooperationFilters = {}) {
       region: true,
       studyPrograms: true,
       tridharmaCategories: true,
+      documents: { select: { endDate: true, validationStatus: true } },
     },
     orderBy: { updatedAt: 'desc' },
   })

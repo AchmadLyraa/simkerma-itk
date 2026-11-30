@@ -70,6 +70,14 @@ export async function deleteCooperationDocument(id: string) {
     if (document.validationStatus === 'TERVALIDASI' && !isAdmin(String(scope.role))) {
       throw new Error('Dokumen yang sudah divalidasi hanya dapat dihapus Super Admin.')
     }
+    const childCount = await prisma.cooperationDocument.count({
+      where: { parentDocumentId: id },
+    })
+    if (childCount > 0) {
+      throw new Error(
+        `Dokumen ini menjadi induk ${childCount} dokumen lain. Hapus dokumen turunannya dulu.`,
+      )
+    }
     await prisma.cooperationDocument.delete({ where: { id } })
     if (document.documentSource === 'UPLOAD' && document.filePath) {
       // Gagal hapus file di bucket tidak boleh menggagalkan penghapusan data.

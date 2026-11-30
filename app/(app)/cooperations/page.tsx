@@ -14,6 +14,14 @@ import { getPartners } from '@/app/actions/partners'
 import { getScopedOrganizationalUnits } from '@/app/actions/organizational-units'
 import { errorMessage } from '@/lib/error-message'
 import { canInputRole } from '@/lib/roles'
+import {
+  expiryBadgeClass,
+  expiryLabel,
+  mostUrgentExpiry,
+  summarizeValidation,
+  validationBadgeClass,
+  validationLabel,
+} from '@/lib/document-status'
 
 type Filters = NonNullable<Parameters<typeof getCooperations>[0]>
 
@@ -276,11 +284,35 @@ export default function CooperationsPage() {
 
       {rows.length > 0 ? (
         <DataTable
-          columns={['Nama', 'Mitra', 'Periode', 'Wilayah', 'Aksi']}
+          columns={['Nama', 'Mitra', 'Periode', 'Masa berlaku', 'Validasi', 'Wilayah', 'Aksi']}
           rows={rows.map((row) => ({
             Nama: row.name,
             Mitra: row.partner?.name ?? '-',
             Periode: `${formatDate(row.startDate)} – ${formatDate(row.endDate)}`,
+            'Masa berlaku': (() => {
+              const status = mostUrgentExpiry(row.documents.map((d: any) => d.endDate))
+              if (!status) return <span className="text-xs text-slate-400">Belum ada dokumen</span>
+              return (
+                <span
+                  className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${expiryBadgeClass[status]}`}
+                >
+                  {expiryLabel[status]}
+                </span>
+              )
+            })(),
+            Validasi: (() => {
+              const status = summarizeValidation(
+                row.documents.map((d: any) => d.validationStatus),
+              )
+              if (!status) return '-'
+              return (
+                <span
+                  className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${validationBadgeClass[status]}`}
+                >
+                  {validationLabel[status]}
+                </span>
+              )
+            })(),
             Wilayah: row.region?.name ?? '-',
             Aksi: (
               <span className="flex gap-3">
