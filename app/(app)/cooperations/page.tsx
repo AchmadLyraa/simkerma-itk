@@ -38,8 +38,15 @@ const EMPTY_FILTERS: Filters = {
 }
 
 const split = (value?: string) => (value ? value.split(',') : [])
-const formatDate = (value?: Date | string | null) =>
-  value ? new Date(value).toLocaleDateString('id-ID') : '-'
+
+// Ringkasan isi dokumen per tipe, mis. "MOU ×1, PKS ×2".
+const documentSummary = (documents: { documentType: string }[]) => {
+  const parts = ['MOU', 'PKS', 'IA']
+    .map((type) => [type, documents.filter((d) => d.documentType === type).length] as const)
+    .filter(([, count]) => count > 0)
+    .map(([type, count]) => `${type} ×${count}`)
+  return parts.length ? parts.join(', ') : 'Belum ada'
+}
 
 const inputClass = 'h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-xs'
 
@@ -115,7 +122,13 @@ export default function CooperationsPage() {
   const filtered = Object.values(applied).some((v) => v)
 
   const fields: FormField[] = [
-    { name: 'name', label: 'Nama kerja sama', required: true },
+    {
+      name: 'name',
+      label: 'Judul kerja sama',
+      required: true,
+      helpText:
+        'Contoh: Magang MBKM dengan PT X. Dokumen MOU, PKS, dan IA ditambahkan setelah ini lewat tombol Dokumen.',
+    },
     {
       name: 'partnerId',
       label: 'Mitra',
@@ -284,11 +297,29 @@ export default function CooperationsPage() {
 
       {rows.length > 0 ? (
         <DataTable
-          columns={['Nama', 'Mitra', 'Periode', 'Masa berlaku', 'Validasi', 'Wilayah', 'Aksi']}
+          columns={[
+            'Kerja sama',
+            'Unit & penginput',
+            'Dokumen',
+            'Masa berlaku',
+            'Validasi',
+            'Wilayah',
+            'Aksi',
+          ]}
           rows={rows.map((row) => ({
-            Nama: row.name,
-            Mitra: row.partner?.name ?? '-',
-            Periode: `${formatDate(row.startDate)} – ${formatDate(row.endDate)}`,
+            'Kerja sama': (
+              <div>
+                <p className="font-semibold">{row.name}</p>
+                <p className="text-xs text-slate-500">Mitra: {row.partner?.name ?? '-'}</p>
+              </div>
+            ),
+            'Unit & penginput': (
+              <div>
+                <p>{row.organizationalUnit?.name ?? '-'}</p>
+                <p className="text-xs text-slate-500">oleh {row.createdBy?.name ?? '-'}</p>
+              </div>
+            ),
+            Dokumen: documentSummary(row.documents),
             'Masa berlaku': (() => {
               const status = mostUrgentExpiry(row.documents.map((d: any) => d.endDate))
               if (!status) return <span className="text-xs text-slate-400">Belum ada dokumen</span>

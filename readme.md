@@ -46,6 +46,7 @@ NEXTAUTH_SECRET=            # minimal 32 karakter, penanda tangan cookie sesi
 SEED_ADMIN_EMAIL=
 SEED_ADMIN_PASSWORD=        # minimal 8 karakter
 SEED_INSTITUTION_NAME=
+SEED_DEMO_PASSWORD=         # opsional, minimal 8 karakter; membuat akun demo semua role
 S3_ENDPOINT_URL=            # tanpa nama bucket
 S3_ACCESS_KEY=
 S3_SECRET_KEY=

@@ -10,10 +10,22 @@ import {
   updateCooperation,
 } from '@/app/actions/cooperations'
 import { getScopedOrganizationalUnits } from '@/app/actions/organizational-units'
-import { ActionModal, DataTable, EmptyState, ModulePage, type FormField } from '@/components/module-page'
+import {
+  ActionModal,
+  DataTable,
+  EmptyState,
+  ModulePage,
+  type FormField,
+} from '@/components/module-page'
 import { DocumentLink } from '@/components/document-link'
 import { ExpiryBadge } from '@/components/expiry-badge'
-import { CalendarCheck, ChevronRight, FileText } from 'lucide-react'
+import { ValidationBadge } from '@/components/validation-badge'
+
+const activityStatusLabel: Record<string, string> = {
+  ONGOING: 'Berjalan',
+  COMPLETED: 'Selesai',
+  CANCELLED: 'Dibatalkan',
+}
 
 const formatDate = (value?: Date | string | null) =>
   value ? new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium' }).format(new Date(value)) : '-'
@@ -54,7 +66,7 @@ export default function CooperationDetailPage({ params }: { params: Promise<{ id
   }, [params])
 
   const editFields: FormField[] = [
-    { name: 'name', label: 'Nama kerja sama', required: true },
+    { name: 'name', label: 'Judul kerja sama', required: true },
     {
       name: 'regionId',
       label: 'Wilayah (kosongkan jika tidak diubah)',
@@ -81,89 +93,100 @@ export default function CooperationDetailPage({ params }: { params: Promise<{ id
     },
   ]
 
+  const linkClass =
+    'rounded-lg border border-[#087f72] px-4 py-2 text-sm font-semibold text-[#087f72] hover:bg-[#e8f6f4]'
+
   return (
     <>
       <ModulePage
         title={row?.name ?? 'Detail kerja sama'}
-        description="Ringkasan, dokumen, dan kegiatan kerja sama."
+        description={
+          row
+            ? `Mitra ${row.partner?.name ?? '-'} · milik ${row.organizationalUnit?.name ?? '-'}`
+            : 'Ringkasan, dokumen, dan kegiatan kerja sama.'
+        }
       >
+        <Link href="/cooperations" className="mb-4 inline-block text-sm font-semibold text-[#087f72]">
+          ← Kembali ke daftar kerja sama
+        </Link>
         {error && (
           <p className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
         )}
         {row && (
           <>
-            <div className="grid gap-4 sm:grid-cols-3">
-              <Link
-                href={`/cooperations/${row.id}/documents`}
-                className="group flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 transition hover:border-[#087f72] hover:shadow-sm"
-              >
-                <div>
-                  <div className="grid size-10 place-items-center rounded-lg bg-[#e8f6f4] text-[#087f72]">
-                    <FileText size={20} />
-                  </div>
-                  <p className="mt-4 font-bold text-slate-900">Dokumen</p>
-                  <p className="mt-1 text-sm text-slate-500">
-                    MoU, PKS, dan IA. Simpan sebagai link atau unggah file.
-                  </p>
-                  <p className="mt-3 text-xs font-semibold text-slate-600">
-                    {row.documents.length} dokumen
-                  </p>
-                </div>
-                <span className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-[#087f72]">
-                  Lihat dokumen
-                  <ChevronRight size={16} className="transition group-hover:translate-x-0.5" />
-                </span>
+            <div className="flex flex-wrap gap-2">
+              <Link href={`/cooperations/${row.id}/documents`} className={linkClass}>
+                {row.canEdit ? 'Kelola dokumen' : 'Lihat dokumen'}
               </Link>
-
-              <Link
-                href={`/cooperations/${row.id}/activities`}
-                className="group flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-5 transition hover:border-[#087f72] hover:shadow-sm"
-              >
-                <div>
-                  <div className="grid size-10 place-items-center rounded-lg bg-[#e8f6f4] text-[#087f72]">
-                    <CalendarCheck size={20} />
-                  </div>
-                  <p className="mt-4 font-bold text-slate-900">Kegiatan</p>
-                  <p className="mt-1 text-sm text-slate-500">
-                    Catat realisasi kegiatan dan peserta dari kerja sama ini.
-                  </p>
-                  <p className="mt-3 text-xs font-semibold text-slate-600">
-                    {row.activities.length} kegiatan
-                  </p>
-                </div>
-                <span className="mt-4 inline-flex items-center gap-1 text-sm font-semibold text-[#087f72]">
-                  Lihat kegiatan
-                  <ChevronRight size={16} className="transition group-hover:translate-x-0.5" />
-                </span>
+              <Link href={`/cooperations/${row.id}/activities`} className={linkClass}>
+                {row.canEdit ? 'Kelola kegiatan' : 'Lihat kegiatan'}
               </Link>
+              {row.canEdit && (
+                <>
+                  <button
+                    onClick={() => setModal('edit')}
+                    className="rounded-lg border px-4 py-2 text-sm font-semibold"
+                  >
+                    Ubah
+                  </button>
+                  <button
+                    onClick={() => setModal('delete')}
+                    className="rounded-lg border border-red-300 px-4 py-2 text-sm font-semibold text-red-600"
+                  >
+                    Hapus kerja sama
+                  </button>
+                </>
+              )}
+              {!row.canEdit && (
+                <span className="self-center text-xs text-slate-400">
+                  Hanya lihat: kerja sama milik unit lain
+                </span>
+              )}
+            </div>
 
-              <div className="rounded-xl border bg-white p-5">
-                <p className="text-xs text-slate-500">Pengelolaan</p>
-                {row.canEdit ? (
-                  <div className="mt-4 flex flex-wrap gap-2">
-                    <button
-                      onClick={() => setModal('edit')}
-                      className="rounded-lg border px-4 py-2 text-sm font-semibold"
+            <div className="mt-6 rounded-xl border bg-white p-5">
+              <p className="text-xs text-slate-500">Mitra</p>
+              <p className="mt-1 text-lg font-bold">{row.partner?.name}</p>
+              <p className="text-sm text-slate-500">{row.partner?.category?.name ?? '-'}</p>
+              <div className="mt-4 grid gap-5 sm:grid-cols-3">
+                <Info label="Alamat">{row.partner?.address}</Info>
+                <Info label="Website">
+                  {row.partner?.website && /^https?:\/\//i.test(row.partner.website) ? (
+                    <a
+                      href={row.partner.website}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-[#087f72]"
                     >
-                      Ubah
-                    </button>
-                    <button
-                      onClick={() => setModal('delete')}
-                      className="rounded-lg border border-red-300 px-4 py-2 text-sm font-semibold text-red-600"
-                    >
-                      Hapus kerja sama
-                    </button>
-                  </div>
-                ) : (
-                  <p className="mt-4 text-xs text-slate-400">Hanya lihat</p>
-                )}
+                      {row.partner.website}
+                    </a>
+                  ) : (
+                    row.partner?.website
+                  )}
+                </Info>
+                <Info label="Kontak mitra">
+                  {row.partner?.contacts?.length
+                    ? row.partner.contacts.map((c: any) => (
+                        <span key={c.id} className="block">
+                          {c.name}
+                          {c.position ? ` (${c.position})` : ''}
+                          {c.isPrimary ? ' ★' : ''}
+                          {c.phone ? ` · ${c.phone}` : ''}
+                          {c.email ? ` · ${c.email}` : ''}
+                        </span>
+                      ))
+                    : null}
+                </Info>
               </div>
             </div>
 
-            <div className="mt-6 grid gap-5 rounded-xl border bg-white p-5 sm:grid-cols-2">
-              <Info label="Mitra">{row.partner?.name}</Info>
+            <div className="mt-4 grid gap-5 rounded-xl border bg-white p-5 sm:grid-cols-2">
+              <Info label="Unit pemilik">{row.organizationalUnit?.name}</Info>
+              <Info label="Diinput oleh">
+                {row.createdBy?.name ? `${row.createdBy.name}, ${formatDate(row.createdAt)}` : null}
+              </Info>
               <Info label="Wilayah">{row.region?.name}</Info>
-              <Info label="Periode">{`${formatDate(row.startDate)} – ${formatDate(row.endDate)}`}</Info>
+              <Info label="Periode kerja sama">{`${formatDate(row.startDate)} – ${formatDate(row.endDate)}`}</Info>
               <Info label="Kontak di PKS">{row.cpDiPks}</Info>
               <Info label="Program studi terlibat">
                 {row.studyPrograms.map((p: any) => p.organizationalUnit.name).join(', ')}
@@ -175,18 +198,41 @@ export default function CooperationDetailPage({ params }: { params: Promise<{ id
               <Info label="Catatan">{row.notes}</Info>
             </div>
 
-            <h2 className="mb-3 mt-8 text-lg font-bold">Dokumen</h2>
+            <h2 className="mb-3 mt-8 text-lg font-bold">Dokumen ({row.documents.length})</h2>
             {row.documents.length > 0 ? (
               <DataTable
-                columns={['Judul', 'Tipe', 'Nomor', 'Masa berlaku', 'Link']}
+                columns={['Dokumen', 'Induk', 'Masa berlaku', 'Validasi', 'Pengunggah', 'Link']}
                 rows={row.documents.map((d: any) => ({
-                  Judul: d.title,
-                  Tipe: d.documentType,
-                  Nomor: d.documentNumber ?? '-',
+                  Dokumen: (
+                    <div>
+                      <p className="font-semibold">{d.title}</p>
+                      <p className="text-xs text-slate-500">
+                        {d.documentType}
+                        {d.documentNumber ? ` · No. ${d.documentNumber}` : ''}
+                      </p>
+                    </div>
+                  ),
+                  Induk: d.parent ? `${d.parent.documentType}: ${d.parent.title}` : '-',
                   'Masa berlaku': (
                     <div className="space-y-1">
-                      <p>{formatDate(d.endDate)}</p>
+                      <p className="text-xs">
+                        {formatDate(d.startDate)} – {formatDate(d.endDate)}
+                      </p>
                       <ExpiryBadge endDate={d.endDate} />
+                    </div>
+                  ),
+                  Validasi: (
+                    <ValidationBadge
+                      status={d.validationStatus}
+                      note={d.validationNote}
+                      by={d.validatedBy?.name}
+                      at={d.validatedAt}
+                    />
+                  ),
+                  Pengunggah: (
+                    <div>
+                      <p>{d.uploadedBy?.name ?? '-'}</p>
+                      <p className="text-xs text-slate-500">{formatDate(d.createdAt)}</p>
                     </div>
                   ),
                   Link: <DocumentLink id={d.id} />,
@@ -194,6 +240,44 @@ export default function CooperationDetailPage({ params }: { params: Promise<{ id
               />
             ) : (
               <EmptyState text="Belum ada dokumen." />
+            )}
+
+            <h2 className="mb-3 mt-8 text-lg font-bold">Kegiatan ({row.activities.length})</h2>
+            {row.activities.length > 0 ? (
+              <DataTable
+                columns={['Kegiatan', 'Unit pelaksana', 'Periode', 'Peserta', 'Dokumen', 'Status', 'Aksi']}
+                rows={row.activities.map((a: any) => ({
+                  Kegiatan: (
+                    <div>
+                      <p className="font-semibold">{a.activityName}</p>
+                      <p className="text-xs text-slate-500">{a.activityType}</p>
+                    </div>
+                  ),
+                  'Unit pelaksana': a.organizationalUnit?.name ?? '-',
+                  Periode: `${formatDate(a.startDate)} – ${formatDate(a.endDate)}`,
+                  Peserta: a._count.participants,
+                  Dokumen: a._count.documents,
+                  Status: activityStatusLabel[a.status] ?? a.status,
+                  Aksi: (
+                    <span className="flex gap-3">
+                      <Link
+                        className="font-semibold text-[#087f72]"
+                        href={`/activities/${a.id}/participants`}
+                      >
+                        Peserta
+                      </Link>
+                      <Link
+                        className="font-semibold text-[#087f72]"
+                        href={`/activities/${a.id}/documents`}
+                      >
+                        Dokumen
+                      </Link>
+                    </span>
+                  ),
+                }))}
+              />
+            ) : (
+              <EmptyState text="Belum ada kegiatan." />
             )}
           </>
         )}

@@ -35,6 +35,42 @@ async function ensureUnit(name: string, type: UnitType, parentId: string) {
   return { id: row.id, created: true }
 }
 
+type DemoRole =
+  | 'PENGELOLA_INSTITUT'
+  | 'PENGELOLA_LPPM'
+  | 'PENGELOLA_FAKULTAS'
+  | 'PENGELOLA_JURUSAN'
+  | 'PENGELOLA_PRODI'
+
+// Buat akun demo hanya jika emailnya belum ada. Tidak ada penghapusan.
+async function ensureUser(input: {
+  email: string
+  name: string
+  role: DemoRole
+  unitId: string
+  unitName: string
+  password: string
+}) {
+  const existing = await prisma.user.findUnique({ where: { email: input.email } })
+  if (existing) {
+    console.log(`  ${input.email} sudah ada, dilewati.`)
+    return
+  }
+  const user = await prisma.user.create({
+    data: {
+      name: input.name,
+      email: input.email,
+      passwordHash: await hashPassword(input.password),
+    },
+  })
+  const role = await prisma.role.findUniqueOrThrow({ where: { name: input.role } })
+  await prisma.userRole.create({ data: { userId: user.id, roleId: role.id } })
+  await prisma.userOrganizationalUnit.create({
+    data: { userId: user.id, organizationalUnitId: input.unitId },
+  })
+  console.log(`  ${input.email} dibuat (${input.role}, ${input.unitName}).`)
+}
+
 async function main() {
   const email = (process.env.SEED_ADMIN_EMAIL ?? 'admin@simkerma.test').trim().toLowerCase()
 
@@ -103,6 +139,33 @@ async function main() {
       data: { userId: admin.id, organizationalUnitId: root.id },
     })
     console.log(`Admin ${email} dibuat, unit root: ${root.name}`)
+  }
+  const demoPassword = process.env.SEED_DEMO_PASSWORD
+  if (!demoPassword || demoPassword.length < 8) {
+    console.log('SEED_DEMO_PASSWORD kosong atau kurang dari 8 karakter: akun demo dilewati.')
+  } else {
+    const prodi = await prisma.organizationalUnit.findFirstOrThrow({
+      where: { name: 'Sistem Informasi', type: 'STUDY_PROGRAM' },
+      include: { parent: { include: { parent: true } } },
+    })
+    const department = prodi.parent
+    const faculty = department?.parent
+    if (!department || !faculty) throw new Error('Hierarki Sistem Informasi tidak lengkap')
+    const otherProdi = await prisma.organizationalUnit.findFirstOrThrow({
+      where: { type: 'STUDY_PROGRAM', parent: { parentId: { not: faculty.id } } },
+      orderBy: { name: 'asc' },
+    })
+
+    console.log('Akun demo:')
+    const demo: { email: string; name: string; role: DemoRole; unitId: string; unitName: string }[] = [
+      { email: 'institut@simkerma.test', name: 'Demo Pengelola Institut', role: 'PENGELOLA_INSTITUT', unitId: root.id, unitName: root.name },
+      { email: 'lppm@simkerma.test', name: 'Demo Pengelola LPPM', role: 'PENGELOLA_LPPM', unitId: root.id, unitName: root.name },
+      { email: 'fakultas@simkerma.test', name: `Demo Pengelola ${faculty.name}`, role: 'PENGELOLA_FAKULTAS', unitId: faculty.id, unitName: faculty.name },
+      { email: 'jurusan@simkerma.test', name: `Demo Pengelola ${department.name}`, role: 'PENGELOLA_JURUSAN', unitId: department.id, unitName: department.name },
+      { email: 'prodi.si@simkerma.test', name: `Demo Pengelola ${prodi.name}`, role: 'PENGELOLA_PRODI', unitId: prodi.id, unitName: prodi.name },
+      { email: 'prodi.lain@simkerma.test', name: `Demo Pengelola ${otherProdi.name}`, role: 'PENGELOLA_PRODI', unitId: otherProdi.id, unitName: otherProdi.name },
+    ]
+    for (const account of demo) await ensureUser({ ...account, password: demoPassword })
   }
   console.log('Seed selesai.')
 }

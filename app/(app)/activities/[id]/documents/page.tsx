@@ -14,11 +14,7 @@ import {
   listActivityDocuments,
 } from '@/app/actions/documents'
 import { errorMessage } from '@/lib/error-message'
-import {
-  validationBadgeClass,
-  validationLabel,
-  type ValidationStatus,
-} from '@/lib/document-status'
+import { ValidationBadge } from '@/components/validation-badge'
 
 const fields: FormField[] = [
   { name: 'title', label: 'Judul dokumen', required: true },
@@ -126,20 +122,24 @@ export default function ActivityDocumentsPage({ params }: { params: Promise<{ id
         )}
         {rows.length > 0 ? (
           <DataTable
-            columns={['Judul', 'Jenis', 'Validasi', 'Sumber', 'Aksi']}
+            columns={['Judul', 'Jenis', 'Validasi', 'Pengunggah', 'Sumber', 'Aksi']}
             rows={rows.map((row) => ({
               Judul: row.title,
               Jenis: row.documentType ?? '-',
               Validasi: (
+                <ValidationBadge
+                  status={row.validationStatus}
+                  note={row.validationNote}
+                  by={row.validatedBy?.name}
+                  at={row.validatedAt}
+                />
+              ),
+              Pengunggah: (
                 <div>
-                  <span
-                    className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${validationBadgeClass[row.validationStatus as ValidationStatus]}`}
-                  >
-                    {validationLabel[row.validationStatus as ValidationStatus]}
-                  </span>
-                  {row.validationStatus === 'DITOLAK' && row.validationNote && (
-                    <p className="mt-1 max-w-xs text-xs text-red-600">{row.validationNote}</p>
-                  )}
+                  <p>{row.uploadedBy?.name ?? '-'}</p>
+                  <p className="text-xs text-slate-500">
+                    {new Date(row.createdAt).toLocaleDateString('id-ID')}
+                  </p>
                 </div>
               ),
               Sumber: row.documentSource === 'UPLOAD' ? 'File' : 'Link',

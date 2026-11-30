@@ -80,12 +80,21 @@ export default function CooperationActivitiesPage({ params }: { params: Promise<
         <Link href={`/cooperations/${id}`} className="mb-4 inline-block text-sm font-semibold text-[#087f72]">← Kembali ke detail kerja sama</Link>
         {rows.length > 0 ? (
           <DataTable
-            columns={['Kegiatan', 'Jenis', 'Periode', 'Peserta', 'Status', 'Aksi']}
+            columns={['Kegiatan', 'Unit pelaksana', 'Periode', 'Peserta', 'Dokumen', 'Status', 'Aksi']}
             rows={rows.map((row) => ({
-              Kegiatan: row.activityName,
-              Jenis: row.activityType,
+              Kegiatan: (
+                <div>
+                  <p className="font-semibold">{row.activityName}</p>
+                  <p className="text-xs text-slate-500">{row.activityType}</p>
+                  {row.description && (
+                    <p className="mt-1 max-w-xs text-xs text-slate-500">{row.description}</p>
+                  )}
+                </div>
+              ),
+              'Unit pelaksana': row.organizationalUnit?.name ?? '-',
               Periode: `${formatDate(row.startDate)} – ${formatDate(row.endDate)}`,
               Peserta: row.participants?.length ?? 0,
+              Dokumen: row.documents?.length ?? 0,
               Status: statusLabel[row.status] ?? row.status,
               Aksi: (
                 <span className="flex gap-3">

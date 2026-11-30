@@ -60,7 +60,11 @@ export async function getActivitiesByCooperation(cooperationId: string) {
   if (!cooperation) throw new Error('NOT_FOUND')
   const rows = await prisma.cooperationActivity.findMany({
     where: { cooperationId },
-    include: { participants: true, documents: true },
+    include: {
+      participants: true,
+      documents: true,
+      organizationalUnit: { select: { name: true } },
+    },
     orderBy: { startDate: 'desc' },
   })
   return rows.map((row) => ({
@@ -86,6 +90,21 @@ export async function getActivityParticipants(activityId: string) {
     ...row,
     canEdit: canWriteUnit(scope, ids, row.organizationalUnitId),
   }))
+}
+
+export async function getActivityInfo(activityId: string) {
+  await requireScope()
+  const activity = await prisma.cooperationActivity.findUnique({
+    where: { id: activityId },
+    select: {
+      activityName: true,
+      activityType: true,
+      cooperation: { select: { id: true, name: true } },
+      organizationalUnit: { select: { name: true } },
+    },
+  })
+  if (!activity) throw new Error('NOT_FOUND')
+  return activity
 }
 
 export async function createActivity(input: ActivityInput) {

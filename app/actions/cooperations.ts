@@ -89,26 +89,48 @@ export async function getTridharmaCategories() {
 }
 
 // Baca terbuka: semua role yang login boleh melihat. canEdit hanya untuk tombol UI.
+
+// Baca terbuka: semua role yang login boleh melihat. canEdit hanya untuk tombol UI.
 export async function getCooperationById(id: string) {
   const scope = await requireScope()
   const ids = await scopedOrganizationalUnitIds(scope)
+
   const row = await prisma.cooperation.findUnique({
     where: { id },
     include: {
-      partner: true,
+      partner: { include: { category: true, contacts: true } },
       region: true,
+      organizationalUnit: { select: { name: true } },
+      createdBy: { select: { name: true } },
       studyPrograms: { include: { organizationalUnit: true } },
       tridharmaCategories: { include: { tridharmaCategory: true } },
-      documents: { orderBy: { createdAt: 'desc' } },
-      activities: true,
+      documents: {
+        orderBy: { createdAt: 'desc' },
+        include: {
+          uploadedBy: { select: { name: true } },
+          validatedBy: { select: { name: true } },
+          parent: { select: { title: true, documentType: true } },
+        },
+      },
+      activities: {
+        orderBy: { startDate: 'desc' },
+        include: {
+          organizationalUnit: { select: { name: true } },
+          _count: { select: { participants: true, documents: true } },
+        },
+      },
     },
   })
+
   if (!row) throw new Error('NOT_FOUND')
+
   const canEdit =
     canInputCooperation(String(scope.role)) &&
     (ids === undefined || ids.includes(row.organizationalUnitId))
+
   return { ...row, canEdit }
 }
+
 
 export async function getCooperationFilterOptions() {
   await requireScope()
@@ -182,7 +204,9 @@ export async function getCooperations(filters: CooperationFilters = {}) {
       region: true,
       studyPrograms: true,
       tridharmaCategories: true,
-      documents: { select: { endDate: true, validationStatus: true } },
+      documents: { select: { documentType: true, endDate: true, validationStatus: true } },
+      organizationalUnit: { select: { name: true } },
+      createdBy: { select: { name: true } },
     },
     orderBy: { updatedAt: 'desc' },
   })

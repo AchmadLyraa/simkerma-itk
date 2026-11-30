@@ -17,7 +17,12 @@ export async function listCooperationDocuments(cooperationId: string) {
   const scope = await requireScope()
   const cooperation = await prisma.cooperation.findUnique({
     where: { id: cooperationId },
-    select: { organizationalUnitId: true },
+    select: {
+      name: true,
+      organizationalUnitId: true,
+      partner: { select: { name: true } },
+      organizationalUnit: { select: { name: true } },
+    },
   })
   if (!cooperation) throw new Error('NOT_FOUND')
   const ids = await scopedOrganizationalUnitIds(scope)
@@ -27,8 +32,21 @@ export async function listCooperationDocuments(cooperationId: string) {
   const documents = await prisma.cooperationDocument.findMany({
     where: { cooperationId },
     orderBy: { createdAt: 'desc' },
+    include: {
+      uploadedBy: { select: { name: true } },
+      validatedBy: { select: { name: true } },
+      parent: { select: { title: true, documentType: true } },
+    },
   })
-  return { canEdit, documents }
+  return {
+    canEdit,
+    cooperation: {
+      name: cooperation.name,
+      partnerName: cooperation.partner.name,
+      unitName: cooperation.organizationalUnit.name,
+    },
+    documents,
+  }
 }
 
 export async function listActivityDocuments(activityId: string) {
@@ -45,6 +63,10 @@ export async function listActivityDocuments(activityId: string) {
   const documents = await prisma.activityDocument.findMany({
     where: { activityId },
     orderBy: { createdAt: 'desc' },
+    include: {
+      uploadedBy: { select: { name: true } },
+      validatedBy: { select: { name: true } },
+    },
   })
   return {
     canEdit,

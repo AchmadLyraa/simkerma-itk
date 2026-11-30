@@ -10,69 +10,73 @@ import {
 } from '@/components/module-page'
 import { DocumentLink } from '@/components/document-link'
 import { ExpiryBadge } from '@/components/expiry-badge'
+import { ValidationBadge } from '@/components/validation-badge'
 import {
   deleteCooperationDocument,
   listCooperationDocuments,
 } from '@/app/actions/documents'
 import { errorMessage } from '@/lib/error-message'
-import {
-  validationBadgeClass,
-  validationLabel,
-  type ValidationStatus,
-} from '@/lib/document-status'
+
+type Info = { name: string; partnerName: string; unitName: string }
 
 const formatDate = (value?: Date | string | null) =>
   value ? new Date(value).toLocaleDateString('id-ID') : '-'
 
 function buildFields(docs: any[]): FormField[] {
   return [
-  { name: 'title', label: 'Judul dokumen', required: true },
-  { name: 'documentType', label: 'Tipe dokumen', options: ['MOU', 'PKS', 'IA'], required: true },
-  { name: 'documentNumber', label: 'Nomor dokumen' },
-  {
-    name: 'documentSource',
-    label: 'Sumber dokumen',
-    options: [
-      { label: 'Link eksternal', value: 'LINK' },
-      { label: 'Unggah file', value: 'UPLOAD' },
-    ],
-    required: true,
-  },
-  {
-    name: 'fileUrl',
-    label: 'URL dokumen',
-    helpText: 'Contoh: https://drive.google.com/...',
-    showIf: (d) => d.documentSource === 'LINK',
-  },
-  {
-    name: 'file',
-    label: 'File (PDF, Word, PNG, JPG; maksimal 10 MB)',
-    type: 'file',
-    showIf: (d) => d.documentSource === 'UPLOAD',
-  },
-  { name: 'issueDate', label: 'Tanggal terbit', type: 'date' },
-  { name: 'startDate', label: 'Tanggal mulai berlaku', type: 'date' },
-  {
-    name: 'endDate',
-    label: 'Tanggal berakhir',
-    type: 'date',
-    helpText: 'Wajib untuk MOU dan PKS, dipakai untuk peringatan masa berlaku.',
-  },
-  {
-    name: 'parentDocumentId',
-    label: 'Dokumen induk (opsional)',
-    helpText: 'PKS mengacu ke MOU. IA mengacu ke MOU atau PKS.',
-    options: docs
-      .filter((d) => d.documentType !== 'IA')
-      .map((d) => ({ label: `${d.documentType}: ${d.title}`, value: d.id })),
-    showIf: (d) => d.documentType === 'PKS' || d.documentType === 'IA',
-  },
+    { name: 'title', label: 'Judul dokumen', required: true },
+    {
+      name: 'documentType',
+      label: 'Tipe dokumen',
+      options: ['MOU', 'PKS', 'IA'],
+      required: true,
+    },
+    { name: 'documentNumber', label: 'Nomor dokumen' },
+    {
+      name: 'documentSource',
+      label: 'Sumber dokumen',
+      options: [
+        { label: 'Link eksternal', value: 'LINK' },
+        { label: 'Unggah file', value: 'UPLOAD' },
+      ],
+      required: true,
+    },
+    {
+      name: 'fileUrl',
+      label: 'URL dokumen',
+      helpText: 'Contoh: https://drive.google.com/...',
+      showIf: (d) => d.documentSource === 'LINK',
+    },
+    {
+      name: 'file',
+      label: 'File (PDF, Word, PNG, JPG; maksimal 10 MB)',
+      type: 'file',
+      showIf: (d) => d.documentSource === 'UPLOAD',
+    },
+    { name: 'issueDate', label: 'Tanggal terbit', type: 'date' },
+    { name: 'startDate', label: 'Tanggal mulai berlaku', type: 'date' },
+    {
+      name: 'endDate',
+      label: 'Tanggal berakhir',
+      type: 'date',
+      helpText: 'Wajib untuk MOU dan PKS, dipakai untuk peringatan masa berlaku.',
+    },
+    {
+      name: 'parentDocumentId',
+      label: 'Dokumen induk (opsional)',
+      helpText: 'PKS mengacu ke MOU. IA mengacu ke MOU atau PKS.',
+      options: docs
+        .filter((d) => d.documentType !== 'IA')
+        .map((d) => ({ label: `${d.documentType}: ${d.title}`, value: d.id })),
+      showIf: (d) => d.documentType === 'PKS' || d.documentType === 'IA',
+    },
   ]
 }
 
 export default function DocumentsPage({ params }: { params: Promise<{ id: string }> }) {
   const [rows, setRows] = useState<any[]>([])
   const [id, setId] = useState('')
+  const [info, setInfo] = useState<Info | null>(null)
   const [canEdit, setCanEdit] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<any>(null)
@@ -82,6 +86,7 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
       .then((data) => {
         setRows(data.documents)
         setCanEdit(data.canEdit)
+        setInfo(data.cooperation)
         setError(null)
       })
       .catch((e) => {
@@ -106,7 +111,11 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
     <>
       <ModulePage
         title="Dokumen kerja sama"
-        description="Dokumen final kerja sama: simpan sebagai link atau unggah file."
+        description={
+          info
+            ? `${info.name} · mitra ${info.partnerName} · milik ${info.unitName}`
+            : 'Dokumen final kerja sama: simpan sebagai link atau unggah file.'
+        }
         actionLabel="Tambah dokumen"
         error={error}
         fields={canEdit ? buildFields(rows) : undefined}
@@ -137,40 +146,63 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
             : undefined
         }
       >
-        <Link href={`/cooperations/${id}`} className="mb-4 inline-block text-sm font-semibold text-[#087f72]">
+        <Link
+          href={`/cooperations/${id}`}
+          className="mb-4 inline-block text-sm font-semibold text-[#087f72]"
+        >
           ← Kembali ke detail kerja sama
         </Link>
+        {!canEdit && info && (
+          <p className="mb-4 text-xs text-slate-400">Hanya lihat: kerja sama milik unit lain.</p>
+        )}
         {rows.length > 0 ? (
           <DataTable
-            columns={['Judul', 'Tipe', 'Nomor', 'Masa berlaku', 'Validasi', 'Sumber', 'Aksi']}
+            columns={['Dokumen', 'Induk', 'Masa berlaku', 'Validasi', 'Pengunggah', 'Aksi']}
             rows={rows.map((row) => ({
-              Judul: row.title,
-              Tipe: row.documentType,
-              Nomor: row.documentNumber ?? '-',
+              Dokumen: (
+                <div>
+                  <p className="font-semibold">{row.title}</p>
+                  <p className="text-xs text-slate-500">
+                    {row.documentType}
+                    {row.documentNumber ? ` · No. ${row.documentNumber}` : ''}
+                    {` · ${row.documentSource === 'UPLOAD' ? 'File' : 'Link'}`}
+                  </p>
+                </div>
+              ),
+              Induk: row.parent ? `${row.parent.documentType}: ${row.parent.title}` : '-',
               'Masa berlaku': (
                 <div className="space-y-1">
-                  <p>{`${formatDate(row.startDate)} – ${formatDate(row.endDate)}`}</p>
+                  <p className="text-xs">
+                    {formatDate(row.startDate)} – {formatDate(row.endDate)}
+                  </p>
+                  {row.issueDate && (
+                    <p className="text-xs text-slate-500">Terbit {formatDate(row.issueDate)}</p>
+                  )}
                   <ExpiryBadge endDate={row.endDate} />
                 </div>
               ),
               Validasi: (
+                <ValidationBadge
+                  status={row.validationStatus}
+                  note={row.validationNote}
+                  by={row.validatedBy?.name}
+                  at={row.validatedAt}
+                />
+              ),
+              Pengunggah: (
                 <div>
-                  <span
-                    className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${validationBadgeClass[row.validationStatus as ValidationStatus]}`}
-                  >
-                    {validationLabel[row.validationStatus as ValidationStatus]}
-                  </span>
-                  {row.validationStatus === 'DITOLAK' && row.validationNote && (
-                    <p className="mt-1 max-w-xs text-xs text-red-600">{row.validationNote}</p>
-                  )}
+                  <p>{row.uploadedBy?.name ?? '-'}</p>
+                  <p className="text-xs text-slate-500">{formatDate(row.createdAt)}</p>
                 </div>
               ),
-              Sumber: row.documentSource === 'UPLOAD' ? 'File' : 'Link',
               Aksi: (
                 <span className="flex gap-3">
                   <DocumentLink id={row.id} />
                   {canEdit && (
-                    <button onClick={() => setDeleting(row)} className="font-semibold text-red-600">
+                    <button
+                      onClick={() => setDeleting(row)}
+                      className="font-semibold text-red-600"
+                    >
                       Hapus
                     </button>
                   )}
