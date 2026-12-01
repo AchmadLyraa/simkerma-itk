@@ -139,6 +139,19 @@ export async function validateCooperationDocument(
         validatedAt: new Date(),
       },
     })
+    if (decision === 'TERVALIDASI' && row.renewsDocumentId) {
+      await prisma.cooperationDocument.update({
+        where: { id: row.renewsDocumentId },
+        data: { supersededAt: new Date() },
+      })
+      await writeAuditLog({
+        userId: scope.userId,
+        action: 'document.renew',
+        entityType: 'CooperationDocument',
+        entityId: row.renewsDocumentId,
+        newValue: { renewedBy: id, title: existing.title },
+      })
+    }
     await writeAuditLog({
       userId: scope.userId,
       action: decision === 'TERVALIDASI' ? 'document.validate' : 'document.reject',

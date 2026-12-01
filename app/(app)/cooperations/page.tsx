@@ -14,6 +14,7 @@ import { getPartners } from '@/app/actions/partners'
 import { getScopedOrganizationalUnits } from '@/app/actions/organizational-units'
 import { errorMessage } from '@/lib/error-message'
 import { canInputRole } from '@/lib/roles'
+import { exportCooperationDocuments } from '@/app/actions/exports'
 import {
   expiryBadgeClass,
   expiryLabel,
@@ -121,6 +122,24 @@ export default function CooperationsPage() {
     setDraft((prev) => ({ ...prev, [name]: value }))
   const filtered = Object.values(applied).some((v) => v)
 
+  async function exportExcel() {
+    const result = await exportCooperationDocuments(applied)
+    if (!result.ok) {
+      setError(result.error)
+      return
+    }
+    const bytes = Uint8Array.from(atob(result.data.base64), (c) => c.charCodeAt(0))
+    const blob = new Blob([bytes], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = result.data.filename
+    link.click()
+    URL.revokeObjectURL(url)
+  }
+
   const fields: FormField[] = [
     {
       name: 'name',
@@ -150,8 +169,6 @@ export default function CooperationsPage() {
       label: 'Wilayah',
       options: regions.map((x) => ({ label: x.name, value: x.id })),
     },
-    { name: 'startDate', label: 'Tanggal mulai', type: 'date' },
-    { name: 'endDate', label: 'Tanggal berakhir', type: 'date' },
     { name: 'cpDiPks', label: 'Kontak di PKS' },
     {
       name: 'studyProgramIds',
@@ -183,8 +200,6 @@ export default function CooperationsPage() {
                 partnerId: data.partnerId,
                 organizationalUnitId: data.organizationalUnitId || undefined,
                 regionId: data.regionId || undefined,
-                startDate: data.startDate ? new Date(data.startDate) : undefined,
-                endDate: data.endDate ? new Date(data.endDate) : undefined,
                 cpDiPks: data.cpDiPks || undefined,
                 studyProgramIds: split(data.studyProgramIds),
                 tridharmaCategoryIds: split(data.tridharmaCategoryIds),
@@ -292,6 +307,12 @@ export default function CooperationsPage() {
           >
             Reset
           </button>
+          <button
+            onClick={exportExcel}
+            className="ml-auto rounded-lg border border-[#087f72] px-4 py-2 text-xs font-semibold text-[#087f72]"
+          >
+            Ekspor Excel
+          </button>
         </div>
       </div>
 
@@ -321,12 +342,14 @@ export default function CooperationsPage() {
             ),
             Dokumen: documentSummary(row.documents),
             'Masa berlaku': (() => {
-              const live = row.documents.filter((d: any) => !d.supersededAt)
+              const live = row.documents.filter(
+                (d: any) => d.validationStatus === 'TERVALIDASI' && !d.supersededAt,
+              )
               const status = mostUrgentExpiry(live.map((d: any) => d.endDate))
               if (!status) {
                 return (
                   <span className="text-xs text-slate-400">
-                    {row.documents.length ? 'Semua dokumen diganti' : 'Belum ada dokumen'}
+                    {row.documents.length ? 'Belum ada dokumen valid' : 'Belum ada dokumen'}
                   </span>
                 )
               }

@@ -35,7 +35,7 @@ export const expiryLabel: Record<ExpiryStatus, string> = {
 }
 
 export const expiryBadgeClass: Record<ExpiryStatus, string> = {
-  KEDALUWARSA: 'bg-slate-200 text-slate-700 ring-slate-300',
+  KEDALUWARSA: 'bg-red-900 text-white ring-red-950',
   KRITIS: 'bg-red-50 text-red-700 ring-red-200',
   SEGERA_HABIS: 'bg-amber-50 text-amber-700 ring-amber-200',
   AKTIF: 'bg-emerald-50 text-emerald-700 ring-emerald-200',

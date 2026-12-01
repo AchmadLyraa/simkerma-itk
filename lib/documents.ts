@@ -128,6 +128,27 @@ export async function checkParentDocument(input: {
   }
 }
 
+// Perpanjangan: dokumen lama satu kerja sama, jenis sama, dan belum diperpanjang.
+async function checkRenewal(input: {
+  cooperationId: string
+  documentType: string
+  renewsDocumentId?: string
+}) {
+  if (!input.renewsDocumentId) return
+  const old = await prisma.cooperationDocument.findUnique({
+    where: { id: input.renewsDocumentId },
+    select: { cooperationId: true, documentType: true, supersededAt: true },
+  })
+  if (!old) throw new Error('Dokumen yang diperpanjang tidak ditemukan')
+  if (old.cooperationId !== input.cooperationId) {
+    throw new Error('Dokumen yang diperpanjang harus pada kerja sama yang sama')
+  }
+  if (old.documentType !== input.documentType) {
+    throw new Error('Perpanjangan harus berjenis sama dengan dokumen lama')
+  }
+  if (old.supersededAt) throw new Error('Dokumen tersebut sudah diperpanjang')
+}
+
 export async function saveCooperationDocument(scope: Scope, formData: FormData) {
   if (!canInputCooperation(String(scope.role))) throw new Error('FORBIDDEN')
   const cooperationId = text(formData, 'cooperationId')
@@ -161,6 +182,8 @@ export async function saveCooperationDocument(scope: Scope, formData: FormData) 
     throw new Error('FORBIDDEN_SCOPE')
   }
 
+  const renewsDocumentId = text(formData, 'renewsDocumentId') || undefined
+  await checkRenewal({ cooperationId, documentType, renewsDocumentId })
   const parentDocumentId = text(formData, 'parentDocumentId') || undefined
   await checkParentDocument({
     cooperationId,
@@ -182,6 +205,7 @@ export async function saveCooperationDocument(scope: Scope, formData: FormData) 
       documentType: documentType as 'MOU' | 'PKS' | 'IA',
       documentNumber: text(formData, 'documentNumber') || undefined,
       parentDocumentId,
+      renewsDocumentId,
       title,
       documentSource: source,
       fileUrl,

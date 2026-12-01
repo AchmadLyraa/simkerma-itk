@@ -16,6 +16,7 @@ const summaryBySuffix: Record<string, string> = {
   validate: 'Dokumen divalidasi',
   supersede: 'Ditandai diganti',
   unsupersede: 'Tanda diganti dibatalkan',
+  renew: 'Dokumen diperpanjang',
   assign_scope: 'Scope diberikan',
   revoke_scope: 'Scope dicabut',
 }
@@ -43,6 +44,7 @@ const actionLabel: Record<string, string> = {
   'document.update': 'Ubah dokumen',
   'document.supersede': 'Tandai dokumen diganti',
   'document.unsupersede': 'Batalkan tanda diganti',
+  'document.renew': 'Dokumen diperpanjang',
   'document.validate': 'Validasi dokumen',
   'document.reject': 'Tolak dokumen',
   'activity_document.validate': 'Validasi dokumen kegiatan',

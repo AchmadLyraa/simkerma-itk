@@ -11,7 +11,7 @@ import {
 import { writeAuditLog } from '@/lib/audit'
 import { safe } from '@/lib/error-message'
 import { deleteObject } from '@/lib/s3'
-import { CRITICAL_MONTHS, WARNING_MONTHS, addMonths } from '@/lib/document-status'
+import { buildCooperationFilters, type CooperationFilters } from '@/lib/cooperation-filters'
 
 type Scope = Awaited<ReturnType<typeof requireScope>>
 
@@ -22,29 +22,10 @@ type CooperationInput = {
   cpDiPks?: string
   benefit?: string
   notes?: string
-  startDate?: Date
-  endDate?: Date
   regionId?: string
   studyProgramIds?: string[]
   tridharmaCategoryIds?: string[]
 }
-
-type CooperationFilters = {
-  q?: string
-  partnerId?: string
-  regionId?: string
-  unitId?: string
-  documentType?: string
-  validation?: string
-  expiry?: string
-  year?: string
-  activityType?: string
-}
-
-type CooperationWhere = NonNullable<Parameters<typeof prisma.cooperation.findMany>[0]>['where']
-type DocumentWhere = NonNullable<
-  Parameters<typeof prisma.cooperationDocument.findMany>[0]
->['where']
 
 // Hak tulis = cek role DAN cek unit. Keduanya wajib.
 async function findWritable(id: string, scope: Scope) {
@@ -89,12 +70,9 @@ export async function getTridharmaCategories() {
 }
 
 // Baca terbuka: semua role yang login boleh melihat. canEdit hanya untuk tombol UI.
-
-// Baca terbuka: semua role yang login boleh melihat. canEdit hanya untuk tombol UI.
 export async function getCooperationById(id: string) {
   const scope = await requireScope()
   const ids = await scopedOrganizationalUnitIds(scope)
-
   const row = await prisma.cooperation.findUnique({
     where: { id },
     include: {
@@ -121,16 +99,12 @@ export async function getCooperationById(id: string) {
       },
     },
   })
-
   if (!row) throw new Error('NOT_FOUND')
-
   const canEdit =
     canInputCooperation(String(scope.role)) &&
     (ids === undefined || ids.includes(row.organizationalUnitId))
-
   return { ...row, canEdit }
 }
-
 
 export async function getCooperationFilterOptions() {
   await requireScope()
@@ -144,60 +118,7 @@ export async function getCooperationFilterOptions() {
 
 export async function getCooperations(filters: CooperationFilters = {}) {
   await requireScope()
-
-  const docWhere: NonNullable<DocumentWhere> = {}
-  if (filters.documentType && ['MOU', 'PKS', 'IA'].includes(filters.documentType)) {
-    docWhere.documentType = filters.documentType as 'MOU' | 'PKS' | 'IA'
-  }
-  if (
-    filters.validation &&
-    ['MENUNGGU_VALIDASI', 'TERVALIDASI', 'DITOLAK'].includes(filters.validation)
-  ) {
-    docWhere.validationStatus = filters.validation as
-      | 'MENUNGGU_VALIDASI'
-      | 'TERVALIDASI'
-      | 'DITOLAK'
-  }
-  const now = new Date()
-  const in3 = addMonths(now, CRITICAL_MONTHS)
-  const in6 = addMonths(now, WARNING_MONTHS)
-  if (filters.expiry === 'AKTIF') docWhere.endDate = { gt: in6 }
-  if (filters.expiry === 'SEGERA_HABIS') docWhere.endDate = { gte: now, lte: in6 }
-  if (filters.expiry === 'KRITIS') docWhere.endDate = { gte: now, lte: in3 }
-  if (filters.expiry === 'KEDALUWARSA') docWhere.endDate = { lt: now }
-  if (filters.expiry) docWhere.supersededAt = null
-
-  const where: NonNullable<CooperationWhere> = {}
-  const q = filters.q?.trim()
-  if (q) {
-    where.OR = [
-      { name: { contains: q, mode: 'insensitive' } },
-      { partner: { name: { contains: q, mode: 'insensitive' } } },
-    ]
-  }
-  if (filters.partnerId) where.partnerId = filters.partnerId
-  if (filters.regionId) where.regionId = filters.regionId
-  if (filters.unitId) where.organizationalUnitId = filters.unitId
-  const year = Number.parseInt(filters.year ?? '', 10)
-  if (Number.isInteger(year) && year > 1900 && year < 2200) {
-    const range = { gte: new Date(year, 0, 1), lt: new Date(year + 1, 0, 1) }
-    where.AND = [
-      {
-        OR: [
-          { startDate: range },
-          { startDate: null, documents: { some: { startDate: range } } },
-        ],
-      },
-    ]
-  }
-  const activityType = filters.activityType?.trim()
-  if (activityType) {
-    where.activities = {
-      some: { activityType: { contains: activityType, mode: 'insensitive' } },
-    }
-  }
-  if (Object.keys(docWhere).length > 0) where.documents = { some: docWhere }
-
+  const { where } = buildCooperationFilters(filters)
   return prisma.cooperation.findMany({
     where,
     include: {
@@ -266,8 +187,6 @@ export async function createCooperation(input: CooperationInput) {
         benefit: input.benefit || undefined,
         notes: input.notes || undefined,
         regionId: input.regionId || undefined,
-        startDate: input.startDate ? new Date(input.startDate) : undefined,
-        endDate: input.endDate ? new Date(input.endDate) : undefined,
         studyPrograms: programIds.length
           ? {
               create: programIds.map((organizationalUnitId) => ({
@@ -325,8 +244,6 @@ export async function updateCooperation(id: string, input: Partial<CooperationIn
         benefit: input.benefit,
         notes: input.notes,
         regionId: input.regionId || undefined,
-        startDate: input.startDate ? new Date(input.startDate) : undefined,
-        endDate: input.endDate ? new Date(input.endDate) : undefined,
         studyPrograms: programIds
           ? {
               deleteMany: {},

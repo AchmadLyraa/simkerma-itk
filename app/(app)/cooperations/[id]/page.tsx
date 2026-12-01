@@ -29,8 +29,6 @@ const activityStatusLabel: Record<string, string> = {
 
 const formatDate = (value?: Date | string | null) =>
   value ? new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium' }).format(new Date(value)) : '-'
-const toInputDate = (value?: Date | string | null) =>
-  value ? new Date(value).toISOString().slice(0, 10) : ''
 
 function Info({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -72,8 +70,6 @@ export default function CooperationDetailPage({ params }: { params: Promise<{ id
       label: 'Wilayah (kosongkan jika tidak diubah)',
       options: regions.map((x) => ({ label: x.name, value: x.id })),
     },
-    { name: 'startDate', label: 'Tanggal mulai', type: 'date' },
-    { name: 'endDate', label: 'Tanggal berakhir', type: 'date' },
     { name: 'cpDiPks', label: 'Kontak di PKS' },
     { name: 'benefit', label: 'Manfaat', type: 'textarea' },
     { name: 'notes', label: 'Catatan', type: 'textarea' },
@@ -186,7 +182,6 @@ export default function CooperationDetailPage({ params }: { params: Promise<{ id
                 {row.createdBy?.name ? `${row.createdBy.name}, ${formatDate(row.createdAt)}` : null}
               </Info>
               <Info label="Wilayah">{row.region?.name}</Info>
-              <Info label="Periode kerja sama">{`${formatDate(row.startDate)} – ${formatDate(row.endDate)}`}</Info>
               <Info label="Kontak di PKS">{row.cpDiPks}</Info>
               <Info label="Program studi terlibat">
                 {row.studyPrograms.map((p: any) => p.organizationalUnit.name).join(', ')}
@@ -218,7 +213,11 @@ export default function CooperationDetailPage({ params }: { params: Promise<{ id
                       <p className="text-xs">
                         {formatDate(d.startDate)} – {formatDate(d.endDate)}
                       </p>
-                      <ExpiryBadge endDate={d.endDate} superseded={!!d.supersededAt} />
+                      <ExpiryBadge
+                        endDate={d.endDate}
+                        superseded={!!d.supersededAt}
+                        validated={d.validationStatus === 'TERVALIDASI'}
+                      />
                     </div>
                   ),
                   Validasi: (
@@ -311,8 +310,12 @@ export default function CooperationDetailPage({ params }: { params: Promise<{ id
           initialValues={{
             name: row.name,
             regionId: row.regionId ?? '',
-            startDate: toInputDate(row.startDate),
-            endDate: toInputDate(row.endDate),
+            startDate: row.startDate
+              ? new Date(row.startDate).toISOString().slice(0, 10)
+              : '',
+            endDate: row.endDate
+              ? new Date(row.endDate).toISOString().slice(0, 10)
+              : '',
             cpDiPks: row.cpDiPks ?? '',
             benefit: row.benefit ?? '',
             notes: row.notes ?? '',
@@ -325,8 +328,6 @@ export default function CooperationDetailPage({ params }: { params: Promise<{ id
             const r = await updateCooperation(row.id, {
               name: d.name,
               regionId: d.regionId || undefined,
-              startDate: d.startDate ? new Date(d.startDate) : undefined,
-              endDate: d.endDate ? new Date(d.endDate) : undefined,
               cpDiPks: d.cpDiPks,
               benefit: d.benefit,
               notes: d.notes,

@@ -18,8 +18,9 @@ export async function getDashboardSummary() {
   const now = new Date()
   const in3 = addMonths(now, CRITICAL_MONTHS)
   const in6 = addMonths(now, WARNING_MONTHS)
-  const notRejected = {
-    validationStatus: { not: 'DITOLAK' as const },
+  // Hanya dokumen tervalidasi yang dipantau, dan yang sudah diperpanjang tidak dihitung.
+  const validatedLive = {
+    validationStatus: 'TERVALIDASI' as const,
     supersededAt: null,
   }
 
@@ -47,19 +48,19 @@ export async function getDashboardSummary() {
     prisma.cooperation.count(),
     prisma.cooperationActivity.count(),
     prisma.cooperationDocument.count(),
-    prisma.cooperationDocument.count({ where: { ...notRejected, endDate: { gt: in6 } } }),
+    prisma.cooperationDocument.count({ where: { ...validatedLive, endDate: { gt: in6 } } }),
     prisma.cooperationDocument.count({
-      where: { ...notRejected, endDate: { gt: in3, lte: in6 } },
+      where: { ...validatedLive, endDate: { gt: in3, lte: in6 } },
     }),
     prisma.cooperationDocument.count({
-      where: { ...notRejected, endDate: { gte: now, lte: in3 } },
+      where: { ...validatedLive, endDate: { gte: now, lte: in3 } },
     }),
-    prisma.cooperationDocument.count({ where: { ...notRejected, endDate: { lt: now } } }),
-    prisma.cooperationDocument.count({ where: { ...notRejected, endDate: null } }),
+    prisma.cooperationDocument.count({ where: { ...validatedLive, endDate: { lt: now } } }),
+    prisma.cooperationDocument.count({ where: { ...validatedLive, endDate: null } }),
     prisma.cooperationDocument.count({ where: { validationStatus: 'MENUNGGU_VALIDASI' } }),
     prisma.activityDocument.count({ where: { validationStatus: 'MENUNGGU_VALIDASI' } }),
     prisma.cooperationDocument.findMany({
-      where: { ...notRejected, endDate: { gte: now, lte: in6 } },
+      where: { ...validatedLive, endDate: { gte: now, lte: in6 } },
       select: {
         id: true,
         title: true,

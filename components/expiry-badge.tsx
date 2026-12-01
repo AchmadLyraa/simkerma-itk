@@ -3,14 +3,24 @@ import { expiryBadgeClass, expiryLabel, getExpiryStatus } from '@/lib/document-s
 export function ExpiryBadge({
   endDate,
   superseded,
+  validated,
 }: {
   endDate?: Date | string | null
   superseded?: boolean
+  // false = belum tervalidasi, belum dipantau. undefined = tampilkan status apa adanya.
+  validated?: boolean
 }) {
   if (superseded) {
     return (
       <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-500 ring-1 ring-slate-200">
-        Diganti
+        Diperpanjang
+      </span>
+    )
+  }
+  if (validated === false) {
+    return (
+      <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-500 ring-1 ring-slate-200">
+        Belum dipantau
       </span>
     )
   }

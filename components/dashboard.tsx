@@ -73,14 +73,14 @@ export default function Dashboard() {
   const { expiry } = summary
 
   const statCards = [
-    { label: 'Dokumen aktif', value: expiry.active, note: 'Berlaku lebih dari 6 bulan', tone: 'text-emerald-700' },
+    { label: 'Dokumen aktif', value: expiry.active, note: 'Tervalidasi, berlaku lebih dari 6 bulan', tone: 'text-emerald-700' },
     {
       label: 'Segera habis',
       value: expiry.soon,
       note: `${expiry.critical} kritis (3 bulan atau kurang)`,
       tone: expiry.critical > 0 ? 'text-red-600' : 'text-amber-700',
     },
-    { label: 'Kedaluwarsa', value: expiry.expired, note: 'Sudah melewati tanggal berakhir', tone: 'text-slate-700' },
+    { label: 'Kedaluwarsa', value: expiry.expired, note: 'Sudah melewati tanggal berakhir', tone: 'text-red-900' },
     { label: 'Menunggu validasi', value: summary.pendingValidation, note: 'Dokumen belum divalidasi LPPM', tone: 'text-amber-700' },
   ]
 

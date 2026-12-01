@@ -219,6 +219,10 @@ model CooperationDocument {
 
   supersededAt DateTime? @map("superseded_at")
 
+  renewsDocumentId String?                @map("renews_document_id")
+  renews           CooperationDocument?   @relation("DocumentRenewal", fields: [renewsDocumentId], references: [id], onDelete: SetNull)
+  renewedBy        CooperationDocument[]  @relation("DocumentRenewal")
+
   parentDocumentId String?               @map("parent_document_id")
   parent           CooperationDocument?  @relation("DocumentParent", fields: [parentDocumentId], references: [id], onDelete: SetNull)
   children         CooperationDocument[] @relation("DocumentParent")

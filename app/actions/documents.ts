@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { prisma } from '@/lib/prisma'
 import {
   canInputCooperation,
-  isAdmin,
+  canValidateDocument,
   requireScope,
   scopedOrganizationalUnitIds,
 } from '@/lib/rbac'
@@ -13,9 +13,25 @@ import { safe } from '@/lib/error-message'
 import { deleteObject } from '@/lib/s3'
 import { checkParentDocument } from '@/lib/documents'
 
-// Baca terbuka: cukup login. canEdit hanya untuk tombol UI; penjaga sebenarnya ada di action tulis.
+// Pemilik unit boleh ubah/hapus selama belum tervalidasi. LPPM dan Super Admin boleh semuanya.
+function canModify(role: string, ownerInScope: boolean, status: string) {
+  if (canValidateDocument(role)) return true
+  return canInputCooperation(role) && ownerInScope && status !== 'TERVALIDASI'
+}
+
+function assertCanModify(role: string, ownerInScope: boolean, status: string) {
+  if (canModify(role, ownerInScope, status)) return
+  if (!canInputCooperation(role)) throw new Error('FORBIDDEN')
+  if (!ownerInScope) throw new Error('FORBIDDEN_SCOPE')
+  throw new Error(
+    'Dokumen yang sudah divalidasi hanya dapat diubah atau dihapus LPPM atau Super Admin.',
+  )
+}
+
+// Baca terbuka: cukup login. canEdit untuk tombol Tambah, canModify per dokumen untuk Ubah/Hapus.
 export async function listCooperationDocuments(cooperationId: string) {
   const scope = await requireScope()
+  const role = String(scope.role)
   const cooperation = await prisma.cooperation.findUnique({
     where: { id: cooperationId },
     select: {
@@ -27,27 +43,29 @@ export async function listCooperationDocuments(cooperationId: string) {
   })
   if (!cooperation) throw new Error('NOT_FOUND')
   const ids = await scopedOrganizationalUnitIds(scope)
-  const canEdit =
-    canInputCooperation(String(scope.role)) &&
-    (ids === undefined || ids.includes(cooperation.organizationalUnitId))
-  const documents = await prisma.cooperationDocument.findMany({
+  const ownerInScope = ids === undefined || ids.includes(cooperation.organizationalUnitId)
+  const canEdit = canInputCooperation(role) && ownerInScope
+  const rows = await prisma.cooperationDocument.findMany({
     where: { cooperationId },
     orderBy: { createdAt: 'desc' },
     include: {
       uploadedBy: { select: { name: true } },
       validatedBy: { select: { name: true } },
       parent: { select: { title: true, documentType: true } },
+      renews: { select: { title: true, documentType: true } },
     },
   })
   return {
     canEdit,
-    isAdmin: isAdmin(String(scope.role)),
     cooperation: {
       name: cooperation.name,
       partnerName: cooperation.partner.name,
       unitName: cooperation.organizationalUnit.name,
     },
-    documents,
+    documents: rows.map((d) => ({
+      ...d,
+      canModify: canModify(role, ownerInScope, d.validationStatus),
+    })),
   }
 }
 
@@ -85,18 +103,16 @@ function parseDate(value?: string) {
   return date
 }
 
-async function writableDocument(id: string) {
+async function loadModifiableDocument(id: string) {
   const scope = await requireScope()
-  if (!canInputCooperation(String(scope.role))) throw new Error('FORBIDDEN')
   const existing = await prisma.cooperationDocument.findUnique({
     where: { id },
     include: { cooperation: { select: { organizationalUnitId: true } } },
   })
   if (!existing) throw new Error('NOT_FOUND')
   const ids = await scopedOrganizationalUnitIds(scope)
-  if (ids && !ids.includes(existing.cooperation.organizationalUnitId)) {
-    throw new Error('FORBIDDEN_SCOPE')
-  }
+  const ownerInScope = ids === undefined || ids.includes(existing.cooperation.organizationalUnitId)
+  assertCanModify(String(scope.role), ownerInScope, existing.validationStatus)
   return { scope, existing }
 }
 
@@ -111,11 +127,7 @@ export async function updateCooperationDocument(
   },
 ) {
   return safe(async () => {
-    const { scope, existing } = await writableDocument(id)
-    // Dokumen tervalidasi = arsip resmi yang terkunci.
-    if (existing.validationStatus === 'TERVALIDASI' && !isAdmin(String(scope.role))) {
-      throw new Error('Dokumen yang sudah divalidasi hanya dapat diubah Super Admin.')
-    }
+    const { scope, existing } = await loadModifiableDocument(id)
     const title = input.title?.trim()
     if (!title) throw new Error('Judul dokumen wajib diisi')
     const issueDate = parseDate(input.issueDate)
@@ -193,41 +205,9 @@ export async function updateCooperationDocument(
   })
 }
 
-// Penanda saja, bukan perubahan isi: boleh dilakukan pemilik unit walau dokumen sudah tervalidasi.
-export async function setDocumentSuperseded(id: string, superseded: boolean) {
-  return safe(async () => {
-    const { scope, existing } = await writableDocument(id)
-    await prisma.cooperationDocument.update({
-      where: { id },
-      data: { supersededAt: superseded ? new Date() : null },
-    })
-    await writeAuditLog({
-      userId: scope.userId,
-      action: superseded ? 'document.supersede' : 'document.unsupersede',
-      entityType: 'CooperationDocument',
-      entityId: id,
-      newValue: { title: existing.title },
-    })
-    revalidatePath('/')
-  })
-}
-
 export async function deleteCooperationDocument(id: string) {
   return safe(async () => {
-    const scope = await requireScope()
-    if (!canInputCooperation(String(scope.role))) throw new Error('FORBIDDEN')
-    const document = await prisma.cooperationDocument.findUnique({
-      where: { id },
-      include: { cooperation: { select: { organizationalUnitId: true } } },
-    })
-    if (!document) throw new Error('NOT_FOUND')
-    const ids = await scopedOrganizationalUnitIds(scope)
-    if (ids && !ids.includes(document.cooperation.organizationalUnitId)) {
-      throw new Error('FORBIDDEN_SCOPE')
-    }
-    if (document.validationStatus === 'TERVALIDASI' && !isAdmin(String(scope.role))) {
-      throw new Error('Dokumen yang sudah divalidasi hanya dapat dihapus Super Admin.')
-    }
+    const { scope, existing: document } = await loadModifiableDocument(id)
     const childCount = await prisma.cooperationDocument.count({
       where: { parentDocumentId: id },
     })
@@ -240,6 +220,21 @@ export async function deleteCooperationDocument(id: string) {
     if (document.documentSource === 'UPLOAD' && document.filePath) {
       // Gagal hapus file di bucket tidak boleh menggagalkan penghapusan data.
       await deleteObject(document.filePath).catch((e) => console.error(e))
+    }
+    // Pengganti yang sudah valid dihapus: dokumen lama dipantau lagi kecuali ada pengganti valid lain.
+    if (document.renewsDocumentId && document.validationStatus === 'TERVALIDASI') {
+      const other = await prisma.cooperationDocument.count({
+        where: {
+          renewsDocumentId: document.renewsDocumentId,
+          validationStatus: 'TERVALIDASI',
+        },
+      })
+      if (other === 0) {
+        await prisma.cooperationDocument.update({
+          where: { id: document.renewsDocumentId },
+          data: { supersededAt: null },
+        })
+      }
     }
     await writeAuditLog({
       userId: scope.userId,
@@ -259,19 +254,14 @@ export async function deleteCooperationDocument(id: string) {
 export async function deleteActivityDocument(id: string) {
   return safe(async () => {
     const scope = await requireScope()
-    if (!canInputCooperation(String(scope.role))) throw new Error('FORBIDDEN')
     const document = await prisma.activityDocument.findUnique({
       where: { id },
       include: { activity: { select: { organizationalUnitId: true } } },
     })
     if (!document) throw new Error('NOT_FOUND')
     const ids = await scopedOrganizationalUnitIds(scope)
-    if (ids && !ids.includes(document.activity.organizationalUnitId)) {
-      throw new Error('FORBIDDEN_SCOPE')
-    }
-    if (document.validationStatus === 'TERVALIDASI' && !isAdmin(String(scope.role))) {
-      throw new Error('Dokumen yang sudah divalidasi hanya dapat dihapus Super Admin.')
-    }
+    const ownerInScope = ids === undefined || ids.includes(document.activity.organizationalUnitId)
+    assertCanModify(String(scope.role), ownerInScope, document.validationStatus)
     await prisma.activityDocument.delete({ where: { id } })
     if (document.documentSource === 'UPLOAD' && document.filePath) {
       await deleteObject(document.filePath).catch((e) => console.error(e))
