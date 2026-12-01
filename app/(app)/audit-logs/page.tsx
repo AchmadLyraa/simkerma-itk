@@ -60,14 +60,51 @@ const actionLabel: Record<string, string> = {
   'user.delete': 'Hapus pengguna',
 }
 
+const entityLabel: Record<string, string> = {
+  Cooperation: 'Kerja sama',
+  CooperationDocument: 'Dokumen kerja sama',
+  ActivityDocument: 'Dokumen kegiatan',
+  CooperationActivity: 'Kegiatan',
+  ActivityParticipant: 'Peserta',
+  Partner: 'Mitra',
+  PartnerContact: 'Kontak mitra',
+  OrganizationalUnit: 'Unit organisasi',
+  User: 'Pengguna',
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {}
+}
+
+// Nama objek dibaca dari isi log; jika tidak ada, tampilkan 8 karakter pertama id.
+function objectName(log: AuditLog) {
+  const data = { ...asRecord(log.oldValue), ...asRecord(log.newValue) }
+  for (const key of ['title', 'name', 'activityName', 'email']) {
+    const value = data[key]
+    if (typeof value === 'string' && value) return value
+  }
+  return log.entityId.slice(0, 8)
+}
+
+function logNote(log: AuditLog) {
+  const note = asRecord(log.newValue).note
+  return typeof note === 'string' && note ? note : null
+}
+
 export default async function AuditLogsPage() {
   const logs: AuditLog[] = await getAuditLogs()
   const rows = logs.map((log: AuditLog) => ({
     Waktu: new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(log.timestamp),
     Aktor: log.user.name || log.user.email,
-    Entitas: `${log.entityType} · ${log.entityId}`,
+    Entitas: `${entityLabel[log.entityType] ?? log.entityType} · ${objectName(log)}`,
     Aksi: actionLabel[log.action] ?? log.action,
-    Ringkasan: summaryBySuffix[log.action.split('.').pop() ?? ''] ?? log.action,
+    Ringkasan: (() => {
+      const base = summaryBySuffix[log.action.split('.').pop() ?? ''] ?? log.action
+      const note = logNote(log)
+      return note ? `${base}: ${note}` : base
+    })(),
   }))
 
   return (

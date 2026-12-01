@@ -48,7 +48,12 @@ export async function getCurrentUser() {
       isActive: true,
       sessionVersion: true,
       roles: { select: { role: { select: { name: true } } } },
-      scopes: { select: { organizationalUnitId: true } },
+      scopes: {
+        select: {
+          organizationalUnitId: true,
+          organizationalUnit: { select: { name: true } },
+        },
+      },
     },
   })
   if (!user || !user.isActive) return null
@@ -56,7 +61,14 @@ export async function getCurrentUser() {
   const names: string[] = user.roles.map((r) => r.role.name)
   const role = ROLE_PRIORITY.find((r) => names.includes(r))
   if (!role) return null
-  return { id: user.id, email: user.email, name: user.name, role, organizationalUnitId: user.scopes[0]?.organizationalUnitId ?? null }
+  return {
+    id: user.id,
+    email: user.email,
+    name: user.name,
+    role,
+    organizationalUnitId: user.scopes[0]?.organizationalUnitId ?? null,
+    unitName: user.scopes[0]?.organizationalUnit.name ?? null,
+  }
 }
 
 export async function signOut() {

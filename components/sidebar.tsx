@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
 import { Building2, ClipboardCheck, FileText, LayoutDashboard, LogOut, Menu, ShieldCheck, Users, X } from 'lucide-react'
 import { signOut } from '@/app/actions/auth'
+import { roleLabel } from '@/lib/roles'
 
 const ALL = [
   'SUPER_ADMIN',
@@ -24,15 +25,6 @@ const links = [
   { href: '/users', label: 'Pengguna', icon: Users, roles: ['SUPER_ADMIN'] },
   { href: '/audit-logs', label: 'Audit log', icon: FileText, roles: ['SUPER_ADMIN'] },
 ]
-
-const roleLabel: Record<string, string> = {
-  SUPER_ADMIN: 'Super admin',
-  PENGELOLA_INSTITUT: 'Pengelola institut',
-  PENGELOLA_LPPM: 'Pengelola LPPM',
-  PENGELOLA_FAKULTAS: 'Pengelola fakultas',
-  PENGELOLA_JURUSAN: 'Pengelola jurusan',
-  PENGELOLA_PRODI: 'Pengelola prodi',
-}
 
 export function Sidebar({ user }: { user: { name: string; email: string; role: string; unitName: string | null } }) {
   const pathname = usePathname()

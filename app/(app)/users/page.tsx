@@ -11,6 +11,7 @@ import {
 } from '@/app/actions/users'
 import { getOrganizationalUnits } from '@/app/actions/organizational-units'
 import { errorMessage } from '@/lib/error-message'
+import { roleLabel, unitTypeLabel } from '@/lib/roles'
 
 type RoleName =
   | 'SUPER_ADMIN'
@@ -30,6 +31,8 @@ const roles: RoleName[] = [
   'PENGELOLA_PRODI',
 ]
 
+const roleOptions = roles.map((r) => ({ label: roleLabel[r], value: r }))
+
 export default function UsersPage() {
   const [rows, setRows] = useState<any[]>([])
   const [units, setUnits] = useState<any[]>([])
@@ -48,7 +51,10 @@ export default function UsersPage() {
     getOrganizationalUnits().then(setUnits).catch(() => setUnits([]))
   }, [])
 
-  const unitOptions = units.map((x) => ({ label: `${x.name} (${x.type})`, value: x.id }))
+  const unitOptions = units.map((x) => ({
+    label: `${x.name} (${unitTypeLabel[x.type] ?? x.type})`,
+    value: x.id,
+  }))
 
   return (
     <>
@@ -61,7 +67,7 @@ export default function UsersPage() {
           { name: 'name', label: 'Nama lengkap', required: true },
           { name: 'email', label: 'Email', type: 'email', required: true },
           { name: 'password', label: 'Password awal (minimal 8 karakter)', type: 'password', required: true },
-          { name: 'role', label: 'Role', options: roles, required: true },
+          { name: 'role', label: 'Role', options: roleOptions, required: true },
           { name: 'organizationalUnitId', label: 'Unit scope', options: unitOptions, required: true },
         ]}
         onSubmit={async (data) =>
@@ -80,17 +86,30 @@ export default function UsersPage() {
             rows={rows.map((user) => ({
               Nama: user.name,
               Email: user.email,
-              Status: user.isActive ? 'Aktif' : 'Nonaktif',
-              Role: user.roles.map((x: any) => x.role.name).join(', ') || '-',
-              Scope: user.scopes.map((x: any) => x.organizationalUnit.name).join(', ') || '-',
-              Aksi: (
+              Status: (
+                <span
+                  className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${user.isActive ? 'bg-emerald-50 text-emerald-700 ring-emerald-200' : 'bg-slate-100 text-slate-600 ring-slate-200'}`}
+                >
+                  {user.isActive ? 'Aktif' : 'Nonaktif'}
+                </span>
+              ),
+              Role:
+                user.roles.map((x: any) => roleLabel[x.role.name] ?? x.role.name).join(', ') || '-',
+              Scope:
+                user.scopes
+                  .map(
+                    (x: any) =>
+                      `${x.organizationalUnit.name} (${unitTypeLabel[x.organizationalUnit.type] ?? x.organizationalUnit.type})`,
+                  )
+                  .join(', ') || '-',
+                Aksi: (
                 <div className="flex flex-wrap gap-x-3 gap-y-1">
                   <button
                     className="font-semibold text-[#087f72]"
                     onClick={() => setModal({
                       title: `Ubah role & scope: ${user.name}`,
                       fields: [
-                        { name: 'role', label: 'Role', options: roles, required: true },
+                        { name: 'role', label: 'Role', options: roleOptions, required: true },
                         { name: 'organizationalUnitId', label: 'Unit scope', options: unitOptions, required: true },
                       ],
                       initialValues: {

@@ -38,6 +38,7 @@ export async function getDashboardSummary() {
     byTridharma,
     byRegion,
     byCategory,
+    byUnit,
   ] = await Promise.all([
     prisma.partner.count({ where: { isActive: true } }),
     prisma.cooperation.count(),
@@ -61,7 +62,14 @@ export async function getDashboardSummary() {
         title: true,
         documentType: true,
         endDate: true,
-        cooperation: { select: { id: true, name: true } },
+        cooperation: {
+          select: {
+            id: true,
+            name: true,
+            partner: { select: { name: true } },
+            organizationalUnit: { select: { name: true } },
+          },
+        },
       },
       orderBy: { endDate: 'asc' },
       take: 10,
@@ -86,13 +94,17 @@ export async function getDashboardSummary() {
       where: { isActive: true },
       _count: { _all: true },
     }),
+    prisma.cooperation.groupBy({
+      by: ['organizationalUnitId'],
+      _count: { _all: true },
+    }),
   ])
 
   const regionRows = byRegion.flatMap((r) =>
     r.regionId ? [{ id: r.regionId, count: r._count._all }] : [],
   )
 
-    const [tridharmaNames, regionNames, categoryNames] = await Promise.all([
+    const [tridharmaNames, regionNames, categoryNames, unitNames] = await Promise.all([
     prisma.tridharmaCategory.findMany({
       where: { id: { in: byTridharma.map((x) => x.tridharmaCategoryId) } },
       select: { id: true, name: true },
@@ -103,6 +115,10 @@ export async function getDashboardSummary() {
     }),
     prisma.partnerCategory.findMany({
       where: { id: { in: byCategory.map((x) => x.categoryId) } },
+      select: { id: true, name: true },
+    }),
+    prisma.organizationalUnit.findMany({
+      where: { id: { in: byUnit.map((x) => x.organizationalUnitId) } },
       select: { id: true, name: true },
     }),
   ])
@@ -139,6 +155,10 @@ export async function getDashboardSummary() {
     byCategory: withNames(
       categoryNames,
       byCategory.map((x) => ({ id: x.categoryId, count: x._count._all })),
+    ),
+    byUnit: withNames(
+      unitNames,
+      byUnit.map((x) => ({ id: x.organizationalUnitId, count: x._count._all })),
     ),
   }
 }

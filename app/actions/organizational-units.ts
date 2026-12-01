@@ -41,7 +41,13 @@ export async function getScopedOrganizationalUnits() {
 
 export async function getOrganizationalUnits() {
   await requireAdmin()
-  return prisma.organizationalUnit.findMany({ include: { parent: true }, orderBy: { name: 'asc' } })
+  return prisma.organizationalUnit.findMany({
+    include: {
+      parent: true,
+      _count: { select: { children: true, userScopes: true, cooperations: true, partners: true } },
+    },
+    orderBy: { name: 'asc' },
+  })
 }
 
 export async function createOrganizationalUnit(input: { name: string; type: UnitType; parentId?: string }) {

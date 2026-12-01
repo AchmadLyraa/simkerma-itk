@@ -18,6 +18,8 @@ export async function getAuditLogs() {
       entityType: true,
       entityId: true,
       user: { select: { name: true, email: true } },
+      oldValue: true,
+      newValue: true,
     },
   })
 }

@@ -45,7 +45,12 @@ export async function getUsers() {
       email: true,
       isActive: true,
       roles: { select: { role: { select: { name: true } } } },
-      scopes: { select: { organizationalUnitId: true, organizationalUnit: { select: { name: true } } } },
+      scopes: {
+        select: {
+          organizationalUnitId: true,
+          organizationalUnit: { select: { name: true, type: true } },
+        },
+      },
     },
     orderBy: { name: 'asc' },
   })

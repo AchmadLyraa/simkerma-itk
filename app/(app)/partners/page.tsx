@@ -55,6 +55,7 @@ export default function PartnersPage() {
   const [tab, setTab] = useState<'active' | 'inactive'>('active')
   const [role, setRole] = useState<string | null>(null)
   const canCreate = canInputRole(role)
+  const [q, setQ] = useState('')
 
   const load = () =>
     getPartners(true)
@@ -97,7 +98,15 @@ export default function PartnersPage() {
 
   const activeCount = rows.filter((r) => r.isActive).length
   const inactiveCount = rows.length - activeCount
-  const visible = rows.filter((r) => (tab === 'active' ? r.isActive : !r.isActive))
+  const needle = q.trim().toLowerCase()
+  const visible = rows.filter(
+    (r) =>
+      (tab === 'active' ? r.isActive : !r.isActive) &&
+      (!needle ||
+        r.name.toLowerCase().includes(needle) ||
+        (r.category?.name ?? '').toLowerCase().includes(needle) ||
+        (r.organizationalUnit?.name ?? '').toLowerCase().includes(needle)),
+  )
 
   const tabClass = (selected: boolean) =>
     `rounded-lg px-4 py-2 text-sm font-semibold ${
@@ -127,6 +136,12 @@ export default function PartnersPage() {
             : undefined
         }
       >
+        <input
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Cari mitra, kategori, atau unit pemilik"
+          className="mb-4 h-9 w-full max-w-sm rounded-lg border border-slate-300 bg-white px-3 text-sm"
+        />
         <div className="mb-4 flex gap-2">
           <button className={tabClass(tab === 'active')} onClick={() => setTab('active')}>
             Aktif ({activeCount})
@@ -138,11 +153,30 @@ export default function PartnersPage() {
 
         {visible.length > 0 ? (
           <DataTable
-            columns={['Mitra', 'Kategori', 'Unit organisasi', 'Status', 'Aksi', 'Kontak']}
-            rows={visible.map((row) => ({
-              Mitra: row.name,
-              Kategori: row.category?.name ?? '-',
-              'Unit organisasi': row.organizationalUnit?.name ?? '-',
+          columns={['Mitra', 'Kategori', 'Unit pemilik', 'Kerja sama', 'Status', 'Aksi', 'Kontak']}
+          rows={visible.map((row) => ({
+            Mitra: (
+              <div>
+                <p className="font-semibold">{row.name}</p>
+                {row.address && <p className="max-w-xs text-xs text-slate-500">{row.address}</p>}
+                {row.website &&
+                  (/^https?:\/\//i.test(row.website) ? (
+                    <a
+                      href={row.website}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-xs text-[#087f72]"
+                    >
+                      {row.website}
+                    </a>
+                  ) : (
+                    <p className="text-xs text-slate-500">{row.website}</p>
+                  ))}
+              </div>
+            ),
+            Kategori: row.category?.name ?? '-',
+            'Unit pemilik': row.organizationalUnit?.name ?? '-',
+            'Kerja sama': row._count?.cooperations ?? 0,
               Status: row.isActive ? 'Aktif' : 'Nonaktif',
               Aksi: row.canEdit ? (
                 <div className="flex flex-wrap gap-x-3 gap-y-1">
@@ -215,6 +249,8 @@ export default function PartnersPage() {
                         {contact.name}
                         {contact.position ? ` (${contact.position})` : ''}
                         {contact.isPrimary ? ' ★' : ''}
+                        {contact.phone ? ` · ${contact.phone}` : ''}
+                        {contact.email ? ` · ${contact.email}` : ''}
                       </span>
                       {row.canEdit && row.isActive && (
                         <>

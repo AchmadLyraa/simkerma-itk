@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import { getDashboardSummary } from '@/app/actions/dashboard'
 import {
@@ -88,6 +89,7 @@ export default function Dashboard() {
     ['Tridharma', summary.byTridharma],
     ['Wilayah', summary.byRegion],
     ['Kategori mitra', summary.byCategory],
+    ['Kerja sama per unit', summary.byUnit],
   ]
 
   return (
@@ -146,12 +148,18 @@ export default function Dashboard() {
                     <Clock size={16} />
                   </div>
                   <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-semibold text-[#253858]">
+                    <Link
+                      href={`/cooperations/${item.cooperation.id}/documents`}
+                      className="block truncate text-sm font-semibold text-[#253858] hover:text-[#087f72]"
+                    >
                       {item.documentType}: {item.title}
-                    </p>
+                    </Link>
                     <p className="mt-1 truncate text-xs text-[#718096]">
-                      {item.cooperation.name} · berakhir{' '}
-                      {item.endDate ? formatDate(item.endDate) : '-'}
+                      {item.cooperation.name} · mitra {item.cooperation.partner.name} ·{' '}
+                      {item.cooperation.organizationalUnit.name}
+                    </p>
+                    <p className="truncate text-xs text-[#718096]">
+                      berakhir {item.endDate ? formatDate(item.endDate) : '-'}
                     </p>
                   </div>
                   <span
@@ -220,7 +228,7 @@ export default function Dashboard() {
           </div>
         </section>
 
-        <section className="mt-7 grid gap-4 md:grid-cols-4">
+        <section className="mt-7 grid gap-4 md:grid-cols-3 xl:grid-cols-5">
           {groups.map(([label, values]) => (
             <div key={label} className="rounded-xl border border-[#e4eaf0] bg-white p-5">
               <p className="text-sm font-bold">{label}</p>

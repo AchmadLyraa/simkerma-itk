@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { ActionModal, DataTable, EmptyState, ModulePage, type FormField } from '@/components/module-page'
 import { createOrganizationalUnit, deleteOrganizationalUnit, getOrganizationalUnits, updateOrganizationalUnit } from '@/app/actions/organizational-units'
 import { errorMessage } from '@/lib/error-message'
+import { unitTypeLabel } from '@/lib/roles'
 
 type UnitType = 'INSTITUTION' | 'FACULTY' | 'DEPARTMENT' | 'STUDY_PROGRAM'
 type ModalState = { title: string; fields: FormField[]; initialValues?: Record<string, string>; submitLabel?: string; submit: (data: Record<string, string>) => Promise<unknown> }
@@ -55,11 +56,12 @@ export default function OrganizationalUnitsPage() {
       >
         {rows.length > 0 ? (
           <DataTable
-            columns={['Nama unit', 'Tipe', 'Parent', 'Aksi']}
+            columns={['Nama unit', 'Tipe', 'Parent', 'Pemakaian', 'Aksi']}
             rows={rows.map((row) => ({
               'Nama unit': row.name,
-              Tipe: row.type,
+              Tipe: unitTypeLabel[row.type] ?? row.type,
               Parent: row.parent?.name ?? '-',
+              Pemakaian: `${row._count.cooperations} kerja sama, ${row._count.partners} mitra, ${row._count.userScopes} pengguna, ${row._count.children} unit anak`,
               Aksi: (
                 <div className="flex gap-3">
                   <button

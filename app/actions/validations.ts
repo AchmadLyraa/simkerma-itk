@@ -22,31 +22,98 @@ function checkDecision(decision: Decision, note?: string) {
 export async function getValidationQueue() {
   const scope = await requireScope()
   if (!canValidateDocument(String(scope.role))) throw new Error('FORBIDDEN')
-  const [cooperationDocuments, activityDocuments] = await Promise.all([
-    prisma.cooperationDocument.findMany({
-      where: { validationStatus: 'MENUNGGU_VALIDASI' },
-      include: {
-        cooperation: { select: { id: true, name: true } },
-        uploadedBy: { select: { name: true } },
-      },
-      orderBy: { createdAt: 'asc' },
-    }),
-    prisma.activityDocument.findMany({
-      where: { validationStatus: 'MENUNGGU_VALIDASI' },
-      include: {
-        activity: {
-          select: {
-            id: true,
-            activityName: true,
-            cooperation: { select: { id: true, name: true } },
+  const [cooperationDocuments, activityDocuments, coopHistory, activityHistory] =
+    await Promise.all([
+      prisma.cooperationDocument.findMany({
+        where: { validationStatus: 'MENUNGGU_VALIDASI' },
+        include: {
+          cooperation: {
+            select: {
+              id: true,
+              name: true,
+              partner: { select: { name: true } },
+              organizationalUnit: { select: { name: true } },
+            },
           },
+          uploadedBy: { select: { name: true } },
+          parent: { select: { title: true, documentType: true } },
         },
-        uploadedBy: { select: { name: true } },
-      },
-      orderBy: { createdAt: 'asc' },
-    }),
-  ])
-  return { cooperationDocuments, activityDocuments }
+        orderBy: { createdAt: 'asc' },
+      }),
+      prisma.activityDocument.findMany({
+        where: { validationStatus: 'MENUNGGU_VALIDASI' },
+        include: {
+          activity: {
+            select: {
+              id: true,
+              activityName: true,
+              organizationalUnit: { select: { name: true } },
+              cooperation: {
+                select: { id: true, name: true, partner: { select: { name: true } } },
+              },
+            },
+          },
+          uploadedBy: { select: { name: true } },
+        },
+        orderBy: { createdAt: 'asc' },
+      }),
+      prisma.cooperationDocument.findMany({
+        where: { validationStatus: { in: ['TERVALIDASI', 'DITOLAK'] } },
+        orderBy: { validatedAt: 'desc' },
+        take: 20,
+        select: {
+          id: true,
+          title: true,
+          documentType: true,
+          validationStatus: true,
+          validationNote: true,
+          validatedAt: true,
+          validatedBy: { select: { name: true } },
+          cooperation: { select: { name: true } },
+        },
+      }),
+      prisma.activityDocument.findMany({
+        where: { validationStatus: { in: ['TERVALIDASI', 'DITOLAK'] } },
+        orderBy: { validatedAt: 'desc' },
+        take: 20,
+        select: {
+          id: true,
+          title: true,
+          validationStatus: true,
+          validationNote: true,
+          validatedAt: true,
+          validatedBy: { select: { name: true } },
+          activity: { select: { activityName: true } },
+        },
+      }),
+    ])
+
+  const history = [
+    ...coopHistory.map((d) => ({
+      id: d.id,
+      kind: `Dokumen ${d.documentType}`,
+      title: d.title,
+      context: d.cooperation.name,
+      status: d.validationStatus,
+      note: d.validationNote,
+      by: d.validatedBy?.name ?? null,
+      at: d.validatedAt,
+    })),
+    ...activityHistory.map((d) => ({
+      id: d.id,
+      kind: 'Laporan kegiatan',
+      title: d.title,
+      context: d.activity.activityName,
+      status: d.validationStatus,
+      note: d.validationNote,
+      by: d.validatedBy?.name ?? null,
+      at: d.validatedAt,
+    })),
+  ]
+    .sort((a, b) => (b.at?.getTime() ?? 0) - (a.at?.getTime() ?? 0))
+    .slice(0, 20)
+
+  return { cooperationDocuments, activityDocuments, history }
 }
 
 export async function validateCooperationDocument(
@@ -78,7 +145,7 @@ export async function validateCooperationDocument(
       entityType: 'CooperationDocument',
       entityId: id,
       oldValue: { validationStatus: existing.validationStatus },
-      newValue: { validationStatus: row.validationStatus, note: clean },
+      newValue: { validationStatus: row.validationStatus, note: clean, title: existing.title },
     })
     revalidatePath('/')
     return { id: row.id }
@@ -117,7 +184,7 @@ export async function validateActivityDocument(
       entityType: 'ActivityDocument',
       entityId: id,
       oldValue: { validationStatus: existing.validationStatus },
-      newValue: { validationStatus: row.validationStatus, note: clean },
+      newValue: { validationStatus: row.validationStatus, note: clean, title: existing.title },
     })
     revalidatePath('/')
     return { id: row.id }
