@@ -3,7 +3,7 @@ import { revalidatePath } from 'next/cache'
 import { prisma } from '@/lib/prisma'
 import { canInputCooperation, requireScope, scopedOrganizationalUnitIds } from '@/lib/rbac'
 import { writeAuditLog } from '@/lib/audit'
-import { putObject, signedDownloadUrl } from '@/lib/s3'
+import { deleteObject, putObject, signedDownloadUrl } from '@/lib/s3'
 
 type Scope = Awaited<ReturnType<typeof requireScope>>
 export type DocumentSource = 'LINK' | 'UPLOAD'
@@ -40,6 +40,16 @@ export function validateDocumentInput(input: {
 function text(formData: FormData, name: string) {
   const value = formData.get(name)
   return typeof value === 'string' ? value.trim() : ''
+}
+
+// Kalau insert DB gagal setelah file terunggah, hapus file supaya tidak yatim di bucket.
+async function cleanupOnFailure<T>(filePath: string | undefined, fn: () => Promise<T>) {
+  try {
+    return await fn()
+  } catch (e) {
+    if (filePath) await deleteObject(filePath).catch((err) => console.error(err))
+    throw e
+  }
 }
 
 type FileInput = {
@@ -166,7 +176,7 @@ export async function saveCooperationDocument(scope: Scope, formData: FormData) 
     `cooperations/${cooperationId}`,
   )
 
-  const document = await prisma.cooperationDocument.create({
+    const document = await cleanupOnFailure(filePath, () => prisma.cooperationDocument.create({
     data: {
       cooperationId,
       documentType: documentType as 'MOU' | 'PKS' | 'IA',
@@ -183,7 +193,7 @@ export async function saveCooperationDocument(scope: Scope, formData: FormData) 
       endDate,
       uploadedById: scope.userId,
     },
-  })
+  }))
   await writeAuditLog({
     userId: scope.userId,
     action: 'document.create',
@@ -220,7 +230,7 @@ export async function saveActivityDocument(scope: Scope, formData: FormData) {
     `activities/${activityId}`,
   )
 
-  const document = await prisma.activityDocument.create({
+  const document = await cleanupOnFailure(filePath, () => prisma.activityDocument.create({
     data: {
       activityId,
       title,
@@ -232,7 +242,7 @@ export async function saveActivityDocument(scope: Scope, formData: FormData) {
       fileSize,
       uploadedById: scope.userId,
     },
-  })
+  }))
   await writeAuditLog({
     userId: scope.userId,
     action: 'activity_document.create',
