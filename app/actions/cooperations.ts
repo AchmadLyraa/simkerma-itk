@@ -165,6 +165,7 @@ export async function getCooperations(filters: CooperationFilters = {}) {
   if (filters.expiry === 'SEGERA_HABIS') docWhere.endDate = { gte: now, lte: in6 }
   if (filters.expiry === 'KRITIS') docWhere.endDate = { gte: now, lte: in3 }
   if (filters.expiry === 'KEDALUWARSA') docWhere.endDate = { lt: now }
+  if (filters.expiry) docWhere.supersededAt = null
 
   const where: NonNullable<CooperationWhere> = {}
   const q = filters.q?.trim()
@@ -204,7 +205,14 @@ export async function getCooperations(filters: CooperationFilters = {}) {
       region: true,
       studyPrograms: true,
       tridharmaCategories: true,
-      documents: { select: { documentType: true, endDate: true, validationStatus: true } },
+      documents: {
+        select: {
+          documentType: true,
+          endDate: true,
+          validationStatus: true,
+          supersededAt: true,
+        },
+      },
       organizationalUnit: { select: { name: true } },
       createdBy: { select: { name: true } },
     },

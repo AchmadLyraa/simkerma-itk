@@ -30,7 +30,9 @@ Hak tulis selalu dua syarat: role boleh input, dan data milik unit sendiri atau 
 - Tanggal berakhir wajib untuk MOU dan PKS, opsional untuk IA.
 - Semua dokumen mulai dari status Menunggu validasi. LPPM memvalidasi atau menolak (penolakan wajib beralasan). Dokumen ditolak: hapus lalu unggah ulang.
 - Peringatan dini dihitung dari tanggal berakhir dokumen: Kritis (3 bulan atau kurang, merah), Segera habis (3 sampai 6 bulan, kuning), Aktif (lebih dari 6 bulan), Kedaluwarsa. Ambang ada di `lib/document-status.ts`.
-- Dokumen yang ditolak tidak dihitung di dashboard. Dokumen yang belum divalidasi tetap dihitung.
+- Dokumen yang ditolak atau ditandai "Diganti" tidak dihitung di dashboard dan filter masa berlaku. Dokumen yang belum divalidasi tetap dihitung.
+- Perpanjangan: unggah MOU/PKS baru, lalu tandai dokumen lama "Diganti" (tetap tersimpan, bisa dibatalkan).
+- Ubah dokumen (judul, nomor, tanggal): pemilik unit boleh selama belum tervalidasi. Dokumen ditolak yang diubah otomatis diajukan ulang. Dokumen tervalidasi terkunci, hanya Super Admin yang bisa mengubah atau menghapus.
 
 ## Stack
 

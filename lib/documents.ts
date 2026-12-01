@@ -95,7 +95,7 @@ function optionalDate(formData: FormData, name: string) {
 
 // Aturan induk: MOU tanpa induk; PKS hanya ke MOU; IA ke MOU atau PKS.
 // Induk harus satu kerja sama; tanggal anak tidak boleh keluar dari rentang induk.
-async function checkParentDocument(input: {
+export async function checkParentDocument(input: {
   cooperationId: string
   documentType: string
   parentDocumentId?: string

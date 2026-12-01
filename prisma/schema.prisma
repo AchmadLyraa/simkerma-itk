@@ -217,6 +217,8 @@ model CooperationDocument {
   validatedById    String?          @map("validated_by")
   validatedBy      User?            @relation("DocumentValidatedBy", fields: [validatedById], references: [id])
 
+  supersededAt DateTime? @map("superseded_at")
+
   parentDocumentId String?               @map("parent_document_id")
   parent           CooperationDocument?  @relation("DocumentParent", fields: [parentDocumentId], references: [id], onDelete: SetNull)
   children         CooperationDocument[] @relation("DocumentParent")

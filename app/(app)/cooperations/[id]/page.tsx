@@ -218,7 +218,7 @@ export default function CooperationDetailPage({ params }: { params: Promise<{ id
                       <p className="text-xs">
                         {formatDate(d.startDate)} – {formatDate(d.endDate)}
                       </p>
-                      <ExpiryBadge endDate={d.endDate} />
+                      <ExpiryBadge endDate={d.endDate} superseded={!!d.supersededAt} />
                     </div>
                   ),
                   Validasi: (

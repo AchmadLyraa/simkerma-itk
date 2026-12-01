@@ -14,6 +14,8 @@ import { ValidationBadge } from '@/components/validation-badge'
 import {
   deleteCooperationDocument,
   listCooperationDocuments,
+  setDocumentSuperseded,
+  updateCooperationDocument,
 } from '@/app/actions/documents'
 import { errorMessage } from '@/lib/error-message'
 
@@ -21,6 +23,8 @@ type Info = { name: string; partnerName: string; unitName: string }
 
 const formatDate = (value?: Date | string | null) =>
   value ? new Date(value).toLocaleDateString('id-ID') : '-'
+const toInputDate = (value?: Date | string | null) =>
+  value ? new Date(value).toISOString().slice(0, 10) : ''
 
 function buildFields(docs: any[]): FormField[] {
   return [
@@ -80,12 +84,16 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
   const [canEdit, setCanEdit] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<any>(null)
+  const [editing, setEditing] = useState<any>(null)
+  const [superseding, setSuperseding] = useState<any>(null)
+  const [isAdminUser, setIsAdminUser] = useState(false)
 
   const load = (cooperationId: string) =>
     listCooperationDocuments(cooperationId)
       .then((data) => {
         setRows(data.documents)
         setCanEdit(data.canEdit)
+        setIsAdminUser(data.isAdmin)
         setInfo(data.cooperation)
         setError(null)
       })
@@ -178,7 +186,7 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
                   {row.issueDate && (
                     <p className="text-xs text-slate-500">Terbit {formatDate(row.issueDate)}</p>
                   )}
-                  <ExpiryBadge endDate={row.endDate} />
+                  <ExpiryBadge endDate={row.endDate} superseded={!!row.supersededAt} />
                 </div>
               ),
               Validasi: (
@@ -199,12 +207,28 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
                 <span className="flex gap-3">
                   <DocumentLink id={row.id} />
                   {canEdit && (
-                    <button
-                      onClick={() => setDeleting(row)}
-                      className="font-semibold text-red-600"
-                    >
-                      Hapus
-                    </button>
+                    <>
+                      {(row.validationStatus !== 'TERVALIDASI' || isAdminUser) && (
+                        <button
+                          onClick={() => setEditing(row)}
+                          className="font-semibold text-[#087f72]"
+                        >
+                          Ubah
+                        </button>
+                      )}
+                      <button
+                        onClick={() => setSuperseding(row)}
+                        className="font-semibold text-amber-700"
+                      >
+                        {row.supersededAt ? 'Batalkan diganti' : 'Tandai diganti'}
+                      </button>
+                      <button
+                        onClick={() => setDeleting(row)}
+                        className="font-semibold text-red-600"
+                      >
+                        Hapus
+                      </button>
+                    </>
                   )}
                 </span>
               ),
@@ -214,6 +238,59 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
           !error && <EmptyState text="Belum ada dokumen untuk kerja sama ini." />
         )}
       </ModulePage>
+      {editing && (
+        <ActionModal
+          title={`Ubah dokumen: ${editing.title}`}
+          fields={[
+            {
+              name: 'title',
+              label: 'Judul dokumen',
+              required: true,
+              helpText:
+                editing.validationStatus === 'DITOLAK'
+                  ? 'Setelah disimpan, dokumen otomatis diajukan ulang ke LPPM.'
+                  : undefined,
+            },
+            { name: 'documentNumber', label: 'Nomor dokumen' },
+            { name: 'issueDate', label: 'Tanggal terbit', type: 'date' },
+            { name: 'startDate', label: 'Tanggal mulai berlaku', type: 'date' },
+            { name: 'endDate', label: 'Tanggal berakhir', type: 'date' },
+          ]}
+          initialValues={{
+            title: editing.title,
+            documentNumber: editing.documentNumber ?? '',
+            issueDate: toInputDate(editing.issueDate),
+            startDate: toInputDate(editing.startDate),
+            endDate: toInputDate(editing.endDate),
+          }}
+          onSubmit={async (d) =>
+            done(
+              await updateCooperationDocument(editing.id, {
+                title: d.title ?? '',
+                documentNumber: d.documentNumber,
+                issueDate: d.issueDate,
+                startDate: d.startDate,
+                endDate: d.endDate,
+              }),
+            )
+          }
+          onClose={() => setEditing(null)}
+        />
+      )}
+      {superseding && (
+        <ActionModal
+          title={
+            superseding.supersededAt
+              ? `Batalkan tanda diganti untuk "${superseding.title}"?`
+              : `Tandai "${superseding.title}" sebagai diganti? Dokumen tetap tersimpan, tapi tidak lagi dihitung di peringatan masa berlaku.`
+          }
+          submitLabel={superseding.supersededAt ? 'Batalkan' : 'Tandai diganti'}
+          onSubmit={async () =>
+            done(await setDocumentSuperseded(superseding.id, !superseding.supersededAt))
+          }
+          onClose={() => setSuperseding(null)}
+        />
+      )}
       {deleting && (
         <ActionModal
           title={`Hapus dokumen "${deleting.title}"?`}

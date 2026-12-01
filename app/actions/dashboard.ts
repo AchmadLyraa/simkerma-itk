@@ -18,7 +18,10 @@ export async function getDashboardSummary() {
   const now = new Date()
   const in3 = addMonths(now, CRITICAL_MONTHS)
   const in6 = addMonths(now, WARNING_MONTHS)
-  const notRejected = { validationStatus: { not: 'DITOLAK' as const } }
+  const notRejected = {
+    validationStatus: { not: 'DITOLAK' as const },
+    supersededAt: null,
+  }
 
   const [
     partners,

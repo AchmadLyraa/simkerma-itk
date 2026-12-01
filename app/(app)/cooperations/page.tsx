@@ -321,8 +321,15 @@ export default function CooperationsPage() {
             ),
             Dokumen: documentSummary(row.documents),
             'Masa berlaku': (() => {
-              const status = mostUrgentExpiry(row.documents.map((d: any) => d.endDate))
-              if (!status) return <span className="text-xs text-slate-400">Belum ada dokumen</span>
+              const live = row.documents.filter((d: any) => !d.supersededAt)
+              const status = mostUrgentExpiry(live.map((d: any) => d.endDate))
+              if (!status) {
+                return (
+                  <span className="text-xs text-slate-400">
+                    {row.documents.length ? 'Semua dokumen diganti' : 'Belum ada dokumen'}
+                  </span>
+                )
+              }
               return (
                 <span
                   className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${expiryBadgeClass[status]}`}
