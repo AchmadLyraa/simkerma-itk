@@ -29,14 +29,20 @@ function getClient() {
 }
 
 export async function putObject(key: string, body: Buffer, contentType: string) {
-  await getClient().send(
-    new PutObjectCommand({
-      Bucket: config().bucket,
-      Key: key,
-      Body: body,
-      ContentType: contentType,
-    }),
-  )
+  try {
+    await getClient().send(
+      new PutObjectCommand({
+        Bucket: config().bucket,
+        Key: key,
+        Body: body,
+        ContentType: contentType,
+      }),
+    )
+  } catch (e) {
+    // Detail teknis hanya ke log server; pengguna cukup tahu unggah gagal.
+    console.error(e)
+    throw new Error('Gagal mengunggah file ke penyimpanan. Coba lagi atau gunakan link dokumen.')
+  }
 }
 
 export async function deleteObject(key: string) {
