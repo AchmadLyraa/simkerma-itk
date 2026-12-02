@@ -98,6 +98,6 @@ export async function changeOwnPassword(currentPassword: string, newPassword: st
       maxAge: SESSION_MAX_AGE,
     })
     // Password sengaja tidak masuk audit log.
-    await writeAuditLog({ userId: session.id, action: 'user.change_password', entityType: 'User', entityId: session.id })
+    await writeAuditLog({ userId: session.id, action: 'user.change_password', entityType: 'User', entityId: session.id, newValue: { name: session.name } })
   })
 }
