@@ -35,6 +35,7 @@ export async function getValidationQueue() {
               organizationalUnit: { select: { name: true } },
             },
           },
+          ownerUnit: { select: { name: true } },
           uploadedBy: { select: { name: true } },
           parent: { select: { title: true, documentType: true } },
         },

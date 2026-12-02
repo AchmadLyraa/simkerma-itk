@@ -112,7 +112,7 @@ export default function ValidationsPage() {
                   ),
                   'Unit & pengunggah': (
                     <div>
-                      <p>{d.cooperation.organizationalUnit.name}</p>
+                      <p>{d.ownerUnit?.name ?? d.cooperation.organizationalUnit.name}</p>
                       <p className="text-xs text-slate-500">
                         oleh {d.uploadedBy.name}, {formatDate(d.createdAt)}
                       </p>

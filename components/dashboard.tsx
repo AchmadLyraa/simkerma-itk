@@ -156,7 +156,7 @@ export default function Dashboard() {
                     </Link>
                     <p className="mt-1 truncate text-xs text-[#718096]">
                       {item.cooperation.name} · mitra {item.cooperation.partner.name} ·{' '}
-                      {item.cooperation.organizationalUnit.name}
+                      {item.ownerUnit?.name ?? item.cooperation.organizationalUnit.name}
                     </p>
                     <p className="truncate text-xs text-[#718096]">
                       berakhir {item.endDate ? formatDate(item.endDate) : '-'}

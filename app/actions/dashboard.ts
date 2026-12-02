@@ -66,6 +66,7 @@ export async function getDashboardSummary() {
         title: true,
         documentType: true,
         endDate: true,
+        ownerUnit: { select: { name: true } },
         cooperation: {
           select: {
             id: true,
