@@ -20,7 +20,6 @@ export function canValidateRole(role: string | null | undefined) {
 
 export const roleLabel: Record<string, string> = {
   SUPER_ADMIN: 'Super admin',
-  PENGELOLA_INSTITUT: 'Pengelola institut',
   PENGELOLA_LPPM: 'Pengelola LPPM',
   PENGELOLA_FAKULTAS: 'Pengelola fakultas',
   PENGELOLA_JURUSAN: 'Pengelola jurusan',
@@ -30,7 +29,6 @@ export const roleLabel: Record<string, string> = {
 export const roleDescription: Record<string, string> = {
   SUPER_ADMIN:
     'Mengelola semua data, pengguna, unit, dan audit log. Dapat memvalidasi dokumen dan menghapus dokumen tervalidasi.',
-  PENGELOLA_INSTITUT: 'Melihat semua data. Tidak dapat menambah, mengubah, menghapus, atau memvalidasi.',
   PENGELOLA_LPPM:
     'Melihat semua data dan memvalidasi atau menolak dokumen kerja sama dan laporan kegiatan. Tidak menginput data.',
   PENGELOLA_FAKULTAS:

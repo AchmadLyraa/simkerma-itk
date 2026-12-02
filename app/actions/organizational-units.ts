@@ -112,6 +112,7 @@ export async function deleteOrganizationalUnit(id: string) {
             activities: true,
             participants: true,
             partners: true,
+            ownedDocuments: true,
           },
         },
       },
@@ -125,6 +126,7 @@ export async function deleteOrganizationalUnit(id: string) {
       [existing._count.activities, 'kegiatan'],
       [existing._count.participants, 'peserta'],
       [existing._count.partners, 'mitra'],
+      [existing._count.ownedDocuments, 'dokumen kerja sama'],
     ]
     const used = usage.filter(([count]) => count > 0).map(([count, label]) => `${count} ${label}`)
     if (used.length) throw new Error(`Unit masih dipakai: ${used.join(', ')}.`)

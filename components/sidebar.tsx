@@ -9,7 +9,6 @@ import { roleLabel } from '@/lib/roles'
 
 const ALL = [
   'SUPER_ADMIN',
-  'PENGELOLA_INSTITUT',
   'PENGELOLA_LPPM',
   'PENGELOLA_FAKULTAS',
   'PENGELOLA_JURUSAN',

@@ -11,7 +11,6 @@ import { createSessionToken, verifySessionToken, SESSION_COOKIE, SESSION_MAX_AGE
 // Urutan prioritas jika satu user punya beberapa role.
 const ROLE_PRIORITY = [
   'SUPER_ADMIN',
-  'PENGELOLA_INSTITUT',
   'PENGELOLA_LPPM',
   'PENGELOLA_FAKULTAS',
   'PENGELOLA_JURUSAN',

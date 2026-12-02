@@ -15,7 +15,6 @@ import { roleLabel, unitTypeLabel } from '@/lib/roles'
 
 type RoleName =
   | 'SUPER_ADMIN'
-  | 'PENGELOLA_INSTITUT'
   | 'PENGELOLA_LPPM'
   | 'PENGELOLA_FAKULTAS'
   | 'PENGELOLA_JURUSAN'
@@ -24,7 +23,6 @@ type ModalState = { title: string; fields: FormField[]; initialValues?: Record<s
 
 const roles: RoleName[] = [
   'SUPER_ADMIN',
-  'PENGELOLA_INSTITUT',
   'PENGELOLA_LPPM',
   'PENGELOLA_FAKULTAS',
   'PENGELOLA_JURUSAN',

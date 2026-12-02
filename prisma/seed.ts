@@ -36,7 +36,6 @@ async function ensureUnit(name: string, type: UnitType, parentId: string) {
 }
 
 type DemoRole =
-  | 'PENGELOLA_INSTITUT'
   | 'PENGELOLA_LPPM'
   | 'PENGELOLA_FAKULTAS'
   | 'PENGELOLA_JURUSAN'
@@ -76,7 +75,6 @@ async function main() {
 
   for (const name of [
     'SUPER_ADMIN',
-    'PENGELOLA_INSTITUT',
     'PENGELOLA_LPPM',
     'PENGELOLA_FAKULTAS',
     'PENGELOLA_JURUSAN',
@@ -158,7 +156,6 @@ async function main() {
 
     console.log('Akun demo:')
     const demo: { email: string; name: string; role: DemoRole; unitId: string; unitName: string }[] = [
-      { email: 'institut@simkerma.test', name: 'Demo Pengelola Institut', role: 'PENGELOLA_INSTITUT', unitId: root.id, unitName: root.name },
       { email: 'lppm@simkerma.test', name: 'Demo Pengelola LPPM', role: 'PENGELOLA_LPPM', unitId: root.id, unitName: root.name },
       { email: 'fakultas@simkerma.test', name: `Demo Pengelola ${faculty.name}`, role: 'PENGELOLA_FAKULTAS', unitId: faculty.id, unitName: faculty.name },
       { email: 'jurusan@simkerma.test', name: `Demo Pengelola ${department.name}`, role: 'PENGELOLA_JURUSAN', unitId: department.id, unitName: department.name },

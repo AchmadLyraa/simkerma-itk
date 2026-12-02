@@ -9,7 +9,6 @@ import { safe } from '@/lib/error-message'
 
 const ROLES = [
   'SUPER_ADMIN',
-  'PENGELOLA_INSTITUT',
   'PENGELOLA_LPPM',
   'PENGELOLA_FAKULTAS',
   'PENGELOLA_JURUSAN',
@@ -18,7 +17,6 @@ const ROLES = [
 type RoleName = (typeof ROLES)[number]
 
 const roleUnitType: Record<string, string> = {
-  PENGELOLA_INSTITUT: 'INSTITUTION',
   PENGELOLA_LPPM: 'INSTITUTION',
   PENGELOLA_FAKULTAS: 'FACULTY',
   PENGELOLA_JURUSAN: 'DEPARTMENT',
