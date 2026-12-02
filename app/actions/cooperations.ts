@@ -85,6 +85,7 @@ export async function getCooperationById(id: string) {
       documents: {
         orderBy: { createdAt: 'desc' },
         include: {
+          ownerUnit: { select: { name: true } },
           uploadedBy: { select: { name: true } },
           validatedBy: { select: { name: true } },
           parent: { select: { title: true, documentType: true } },
@@ -103,7 +104,11 @@ export async function getCooperationById(id: string) {
   const canEdit =
     canInputCooperation(String(scope.role)) &&
     (ids === undefined || ids.includes(row.organizationalUnitId))
-  return { ...row, canEdit }
+  return {
+    ...row,
+    canEdit,
+    canAddDocument: canInputCooperation(String(scope.role)),
+  }
 }
 
 export async function getCooperationFilterOptions() {
@@ -278,8 +283,18 @@ export async function updateCooperation(id: string, input: Partial<CooperationIn
 export async function deleteCooperation(id: string) {
   return safe(async () => {
     const scope = await requireScope()
-    const { existing } = await findWritable(id, scope)
+    const { existing, ids } = await findWritable(id, scope)
     if (!isAdmin(String(scope.role))) {
+      const otherUnitDocuments = ids
+        ? await prisma.cooperationDocument.count({
+            where: { cooperationId: id, ownerUnitId: { notIn: ids } },
+          })
+        : 0
+      if (otherUnitDocuments > 0) {
+        throw new Error(
+          'Kerja sama memiliki dokumen dari unit lain. Hanya Super Admin yang dapat menghapusnya.',
+        )
+      }
       const validated = await prisma.cooperationDocument.count({
         where: { cooperationId: id, validationStatus: 'TERVALIDASI' },
       })

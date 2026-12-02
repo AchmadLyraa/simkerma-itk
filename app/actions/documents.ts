@@ -43,12 +43,13 @@ export async function listCooperationDocuments(cooperationId: string) {
   })
   if (!cooperation) throw new Error('NOT_FOUND')
   const ids = await scopedOrganizationalUnitIds(scope)
-  const ownerInScope = ids === undefined || ids.includes(cooperation.organizationalUnitId)
-  const canEdit = canInputCooperation(role) && ownerInScope
+  const ownsCooperation = ids === undefined || ids.includes(cooperation.organizationalUnitId)
+  const canEdit = canInputCooperation(role)
   const rows = await prisma.cooperationDocument.findMany({
     where: { cooperationId },
     orderBy: { createdAt: 'desc' },
     include: {
+      ownerUnit: { select: { name: true } },
       uploadedBy: { select: { name: true } },
       validatedBy: { select: { name: true } },
       parent: { select: { title: true, documentType: true } },
@@ -57,15 +58,21 @@ export async function listCooperationDocuments(cooperationId: string) {
   })
   return {
     canEdit,
+    ownsCooperation,
     cooperation: {
       name: cooperation.name,
       partnerName: cooperation.partner.name,
       unitName: cooperation.organizationalUnit.name,
     },
-    documents: rows.map((d) => ({
-      ...d,
-      canModify: canModify(role, ownerInScope, d.validationStatus),
-    })),
+    documents: rows.map((d) => {
+      const ownerUnitId = d.ownerUnitId ?? cooperation.organizationalUnitId
+      const ownerInScope = ids === undefined || ids.includes(ownerUnitId)
+      return {
+        ...d,
+        ownerUnitName: d.ownerUnit?.name ?? cooperation.organizationalUnit.name,
+        canModify: canModify(role, ownerInScope, d.validationStatus),
+      }
+    }),
   }
 }
 
@@ -111,7 +118,8 @@ async function loadModifiableDocument(id: string) {
   })
   if (!existing) throw new Error('NOT_FOUND')
   const ids = await scopedOrganizationalUnitIds(scope)
-  const ownerInScope = ids === undefined || ids.includes(existing.cooperation.organizationalUnitId)
+  const ownerUnitId = existing.ownerUnitId ?? existing.cooperation.organizationalUnitId
+  const ownerInScope = ids === undefined || ids.includes(ownerUnitId)
   assertCanModify(String(scope.role), ownerInScope, existing.validationStatus)
   return { scope, existing }
 }

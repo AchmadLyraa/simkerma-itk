@@ -25,13 +25,16 @@ const formatDate = (value?: Date | string | null) =>
 const toInputDate = (value?: Date | string | null) =>
   value ? new Date(value).toISOString().slice(0, 10) : ''
 
-function buildFields(docs: any[]): FormField[] {
+function buildFields(docs: any[], ownsCooperation: boolean): FormField[] {
   return [
     { name: 'title', label: 'Judul dokumen', required: true },
     {
       name: 'documentType',
       label: 'Tipe dokumen',
-      options: ['MOU', 'PKS', 'IA'],
+      options: ownsCooperation ? ['MOU', 'PKS', 'IA'] : ['PKS', 'IA'],
+      helpText: ownsCooperation
+        ? undefined
+        : 'Kerja sama ini milik unit lain: Anda hanya dapat menambah PKS atau IA, dan wajib memilih dokumen induk.',
       required: true,
     },
     { name: 'documentNumber', label: 'Nomor dokumen' },
@@ -91,6 +94,7 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
   const [id, setId] = useState('')
   const [info, setInfo] = useState<Info | null>(null)
   const [canEdit, setCanEdit] = useState(false)
+  const [owns, setOwns] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<any>(null)
   const [editing, setEditing] = useState<any>(null)
@@ -100,6 +104,7 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
       .then((data) => {
         setRows(data.documents)
         setCanEdit(data.canEdit)
+        setOwns(data.ownsCooperation)
         setInfo(data.cooperation)
         setError(null)
       })
@@ -132,7 +137,7 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
         }
         actionLabel="Tambah dokumen"
         error={error}
-        fields={canEdit ? buildFields(rows) : undefined}
+        fields={canEdit ? buildFields(rows, owns) : undefined}
         onSubmit={
           canEdit
             ? async (data, files) => {
@@ -167,7 +172,15 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
           ← Kembali ke detail kerja sama
         </Link>
         {!canEdit && info && (
-          <p className="mb-4 text-xs text-slate-400">Hanya lihat: kerja sama milik unit lain.</p>
+          <p className="mb-4 text-xs text-slate-400">
+            Hanya lihat: role Anda tidak dapat menambah dokumen.
+          </p>
+        )}
+        {canEdit && !owns && info && (
+          <p className="mb-4 text-xs text-slate-400">
+            Kerja sama milik unit lain: Anda dapat menambah PKS atau IA, dan hanya dapat mengubah
+            dokumen unit Anda.
+          </p>
         )}
         {rows.length > 0 ? (
           <DataTable
@@ -181,6 +194,7 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
                     {row.documentNumber ? ` · No. ${row.documentNumber}` : ''}
                     {` · ${row.documentSource === 'UPLOAD' ? 'File' : 'Link'}`}
                   </p>
+                  <p className="text-xs text-slate-500">Unit: {row.ownerUnitName}</p>
                   {row.renews && (
                     <p className="text-xs text-slate-500">
                       Memperpanjang: {row.renews.documentType}, {row.renews.title}

@@ -32,6 +32,7 @@ model OrganizationalUnit {
   activities            CooperationActivity[]
   participants          ActivityParticipant[]
   partners              Partner[]
+  ownedDocuments        CooperationDocument[] @relation("DocumentOwnerUnit")
   userScopes            UserOrganizationalUnit[]
 
   createdAt DateTime @default(now()) @map("created_at")
@@ -229,6 +230,9 @@ model CooperationDocument {
 
   uploadedById String @map("uploaded_by")
   uploadedBy   User   @relation("DocumentUploadedBy", fields: [uploadedById], references: [id])
+
+  ownerUnitId String?              @map("owner_unit_id")
+  ownerUnit   OrganizationalUnit?  @relation("DocumentOwnerUnit", fields: [ownerUnitId], references: [id])
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")

@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { revalidatePath } from 'next/cache'
 import { prisma } from '@/lib/prisma'
-import { canInputCooperation, requireScope, scopedOrganizationalUnitIds } from '@/lib/rbac'
+import {
+  canInputCooperation,
+  isAdmin,
+  requireScope,
+  scopedOrganizationalUnitIds,
+} from '@/lib/rbac'
 import { writeAuditLog } from '@/lib/audit'
 import { deleteObject, putObject, signedDownloadUrl } from '@/lib/s3'
 
@@ -178,13 +183,32 @@ export async function saveCooperationDocument(scope: Scope, formData: FormData) 
   })
   if (!cooperation) throw new Error('NOT_FOUND')
   const ids = await scopedOrganizationalUnitIds(scope)
-  if (ids && !ids.includes(cooperation.organizationalUnitId)) {
-    throw new Error('FORBIDDEN_SCOPE')
+  const ownsCooperation = ids === undefined || ids.includes(cooperation.organizationalUnitId)
+  const ownerUnitId = isAdmin(String(scope.role))
+    ? cooperation.organizationalUnitId
+    : scope.organizationalUnitId
+  if (!ownerUnitId) throw new Error('FORBIDDEN_SCOPE')
+
+  const parentDocumentId = text(formData, 'parentDocumentId') || undefined
+  if (!ownsCooperation) {
+    if (documentType === 'MOU') {
+      throw new Error('Unit lain hanya dapat menambah PKS atau IA pada kerja sama ini.')
+    }
+    if (!parentDocumentId) {
+      throw new Error('Pilih dokumen induk (MOU atau PKS) untuk dokumen ini.')
+    }
   }
 
   const renewsDocumentId = text(formData, 'renewsDocumentId') || undefined
   await checkRenewal({ cooperationId, documentType, renewsDocumentId })
-  const parentDocumentId = text(formData, 'parentDocumentId') || undefined
+  if (renewsDocumentId && ids) {
+    const old = await prisma.cooperationDocument.findUnique({
+      where: { id: renewsDocumentId },
+      select: { ownerUnitId: true },
+    })
+    const oldOwnerUnitId = old?.ownerUnitId ?? cooperation.organizationalUnitId
+    if (!ids.includes(oldOwnerUnitId)) throw new Error('FORBIDDEN_SCOPE')
+  }
   await checkParentDocument({
     cooperationId,
     documentType,
@@ -202,6 +226,7 @@ export async function saveCooperationDocument(scope: Scope, formData: FormData) 
     const document = await cleanupOnFailure(filePath, () => prisma.cooperationDocument.create({
     data: {
       cooperationId,
+      ownerUnitId,
       documentType: documentType as 'MOU' | 'PKS' | 'IA',
       documentNumber: text(formData, 'documentNumber') || undefined,
       parentDocumentId,

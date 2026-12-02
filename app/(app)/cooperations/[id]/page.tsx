@@ -112,7 +112,7 @@ export default function CooperationDetailPage({ params }: { params: Promise<{ id
           <>
             <div className="flex flex-wrap gap-2">
               <Link href={`/cooperations/${row.id}/documents`} className={linkClass}>
-                {row.canEdit ? 'Kelola dokumen' : 'Lihat dokumen'}
+                {row.canAddDocument ? 'Kelola dokumen' : 'Lihat dokumen'}
               </Link>
               <Link href={`/cooperations/${row.id}/activities`} className={linkClass}>
                 {row.canEdit ? 'Kelola kegiatan' : 'Lihat kegiatan'}
@@ -204,6 +204,9 @@ export default function CooperationDetailPage({ params }: { params: Promise<{ id
                       <p className="text-xs text-slate-500">
                         {d.documentType}
                         {d.documentNumber ? ` · No. ${d.documentNumber}` : ''}
+                      </p>
+                      <p className="text-xs text-slate-500">
+                        Unit: {d.ownerUnit?.name ?? row.organizationalUnit?.name ?? '-'}
                       </p>
                     </div>
                   ),
