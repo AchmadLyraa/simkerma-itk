@@ -60,7 +60,7 @@ export async function setUserRoleScope(input: { userId: string; role: RoleName; 
     if (input.userId === scope.userId) throw new Error('Tidak dapat mengubah role atau scope akun sendiri')
     if (!ROLES.includes(input.role)) throw new Error('Role tidak valid')
     const [user, role, unit] = await Promise.all([
-      prisma.user.findUnique({ where: { id: input.userId }, select: { id: true, roles: { select: { role: { select: { name: true } } } }, scopes: { select: { organizationalUnitId: true } } } }),
+      prisma.user.findUnique({ where: { id: input.userId }, select: { id: true, name: true, roles: { select: { role: { select: { name: true } } } }, scopes: { select: { organizationalUnitId: true } } } }),
       prisma.role.findUnique({ where: { name: input.role } }),
       prisma.organizationalUnit.findUnique({ where: { id: input.organizationalUnitId } }),
     ])
@@ -87,7 +87,7 @@ export async function setUserRoleScope(input: { userId: string; role: RoleName; 
       entityType: 'User',
       entityId: user.id,
       oldValue: { roles: user.roles.map((r) => r.role.name), scopes: user.scopes.map((s) => s.organizationalUnitId) },
-      newValue: { role: input.role, organizationalUnitId: unit.id },
+      newValue: { name: user.name, role: input.role, organizationalUnitId: unit.id },
     })
     revalidatePath('/users')
   })
@@ -130,7 +130,7 @@ export async function setUserActive(userId: string, isActive: boolean) {
   return safe(async () => {
     const scope = await requireAdmin()
     if (userId === scope.userId) throw new Error('Tidak dapat menonaktifkan akun sendiri')
-    const existing = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, isActive: true } })
+    const existing = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, name: true, isActive: true } })
     if (!existing) throw new Error('NOT_FOUND')
     if (!isActive) {
       const otherAdmins = await prisma.user.count({
@@ -140,7 +140,7 @@ export async function setUserActive(userId: string, isActive: boolean) {
       if (target > 0 && otherAdmins === 0) throw new Error('Tidak dapat menonaktifkan super admin aktif terakhir')
     }
     await prisma.user.update({ where: { id: userId }, data: { isActive } })
-    await writeAuditLog({ userId: scope.userId, action: isActive ? 'user.activate' : 'user.deactivate', entityType: 'User', entityId: userId, oldValue: { isActive: existing.isActive }, newValue: { isActive } })
+    await writeAuditLog({ userId: scope.userId, action: isActive ? 'user.activate' : 'user.deactivate', entityType: 'User', entityId: userId, oldValue: { isActive: existing.isActive }, newValue: { isActive, name: existing.name } })
     revalidatePath('/users')
   })
 }
@@ -149,11 +149,11 @@ export async function resetUserPassword(userId: string, newPassword: string) {
   return safe(async () => {
     const scope = await requireAdmin()
     if (!newPassword || newPassword.length < 8) throw new Error('Password minimal 8 karakter')
-    const existing = await prisma.user.findUnique({ where: { id: userId }, select: { id: true } })
+    const existing = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, name: true } })
     if (!existing) throw new Error('NOT_FOUND')
     await prisma.user.update({ where: { id: userId }, data: { passwordHash: await hashPassword(newPassword), sessionVersion: { increment: 1 } } })
     // Password sengaja tidak masuk audit log.
-    await writeAuditLog({ userId: scope.userId, action: 'user.reset_password', entityType: 'User', entityId: userId })
+    await writeAuditLog({ userId: scope.userId, action: 'user.reset_password', entityType: 'User', entityId: userId, newValue: { name: existing.name } })
     revalidatePath('/users')
   })
 }

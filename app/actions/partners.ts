@@ -160,7 +160,7 @@ export async function setPartnerActive(id: string, isActive: boolean) {
       entityType: 'Partner',
       entityId: id,
       oldValue: { isActive: existing.isActive },
-      newValue: { isActive },
+      newValue: { isActive, name: existing.name },
     })
     revalidatePath('/')
     return partner
