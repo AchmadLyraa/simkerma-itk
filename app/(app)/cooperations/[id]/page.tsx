@@ -2,6 +2,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useEffect, useState } from 'react'
+import { FileText, ListChecks, Lock, Pencil, Trash2 } from 'lucide-react'
 import {
   deleteCooperation,
   getCooperationById,
@@ -17,6 +18,7 @@ import {
   ModulePage,
   type FormField,
 } from '@/components/module-page'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { DocumentLink } from '@/components/document-link'
 import { ExpiryBadge } from '@/components/expiry-badge'
 import { ValidationBadge } from '@/components/validation-badge'
@@ -30,12 +32,36 @@ const activityStatusLabel: Record<string, string> = {
 const formatDate = (value?: Date | string | null) =>
   value ? new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium' }).format(new Date(value)) : '-'
 
+const cardClass = 'rounded-xl border bg-card p-5 shadow-sm'
+
 function Info({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div>
-      <p className="text-xs text-slate-500">{label}</p>
-      <p className="mt-1 text-sm font-medium">{children || '-'}</p>
+    <div className="min-w-0">
+      <p className="text-xs text-muted-foreground">{label}</p>
+      <div className="mt-1 break-words text-sm font-medium text-foreground">{children || '-'}</div>
     </div>
+  )
+}
+
+function Section({
+  title,
+  count,
+  children,
+}: {
+  title: string
+  count: number
+  children: React.ReactNode
+}) {
+  return (
+    <section className="mt-8">
+      <div className="mb-3 flex items-center gap-2">
+        <h2 className="text-base font-semibold text-foreground">{title}</h2>
+        <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+          {count}
+        </span>
+      </div>
+      {children}
+    </section>
   )
 }
 
@@ -89,9 +115,6 @@ export default function CooperationDetailPage({ params }: { params: Promise<{ id
     },
   ]
 
-  const linkClass =
-    'rounded-lg border border-[#087f72] px-4 py-2 text-sm font-semibold text-[#087f72] hover:bg-[#e8f6f4]'
-
   return (
     <>
       <ModulePage
@@ -101,50 +124,67 @@ export default function CooperationDetailPage({ params }: { params: Promise<{ id
             ? `Mitra ${row.partner?.name ?? '-'} · milik ${row.organizationalUnit?.name ?? '-'}`
             : 'Ringkasan, dokumen, dan kegiatan kerja sama.'
         }
-      >
-        <Link href="/cooperations" className="mb-4 inline-block text-sm font-semibold text-[#087f72]">
-          ← Kembali ke daftar kerja sama
-        </Link>
-        {error && (
-          <p className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
-        )}
-        {row && (
-          <>
-            <div className="flex flex-wrap gap-2">
-              <Link href={`/cooperations/${row.id}/documents`} className={linkClass}>
+        backHref="/cooperations"
+        backLabel="Daftar kerja sama"
+        headerActions={
+          row && (
+            <>
+              <Link
+                href={`/cooperations/${row.id}/documents`}
+                className={buttonVariants({ variant: 'outline' })}
+              >
+                <FileText />
                 {row.canAddDocument ? 'Kelola dokumen' : 'Lihat dokumen'}
               </Link>
-              <Link href={`/cooperations/${row.id}/activities`} className={linkClass}>
+              <Link
+                href={`/cooperations/${row.id}/activities`}
+                className={buttonVariants({ variant: 'outline' })}
+              >
+                <ListChecks />
                 {row.canEdit ? 'Kelola kegiatan' : 'Lihat kegiatan'}
               </Link>
               {row.canEdit && (
                 <>
-                  <button
+                  <Button
+                    variant="outline"
                     onClick={() => setModal('edit')}
-                    className="rounded-lg border px-4 py-2 text-sm font-semibold"
                   >
+                    <Pencil />
                     Ubah
-                  </button>
-                  <button
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className="border-destructive/30 text-destructive hover:bg-destructive/10"
                     onClick={() => setModal('delete')}
-                    className="rounded-lg border border-red-300 px-4 py-2 text-sm font-semibold text-red-600"
                   >
-                    Hapus kerja sama
-                  </button>
+                    <Trash2 />
+                    Hapus
+                  </Button>
                 </>
               )}
-              {!row.canEdit && (
-                <span className="self-center text-xs text-slate-400">
-                  Hanya lihat: kerja sama milik unit lain
-                </span>
-              )}
-            </div>
+            </>
+          )
+        }
+      >
+        {error && (
+          <p className="mb-4 rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+            {error}
+          </p>
+        )}
+        {row && (
+          <>
+            {!row.canEdit && (
+              <p className="mb-4 flex items-center gap-2 rounded-lg border bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
+                <Lock size={14} />
+                Hanya lihat: kerja sama milik unit lain.
+              </p>
+            )}
 
-            <div className="mt-6 rounded-xl border bg-white p-5">
-              <p className="text-xs text-slate-500">Mitra</p>
-              <p className="mt-1 text-lg font-bold">{row.partner?.name}</p>
-              <p className="text-sm text-slate-500">{row.partner?.category?.name ?? '-'}</p>
-              <div className="mt-4 grid gap-5 sm:grid-cols-3">
+            <div className={cardClass}>
+              <p className="text-xs text-muted-foreground">Mitra</p>
+              <p className="mt-1 text-lg font-semibold text-foreground">{row.partner?.name}</p>
+              <p className="text-sm text-muted-foreground">{row.partner?.category?.name ?? '-'}</p>
+              <div className="mt-4 grid gap-5 border-t pt-4 sm:grid-cols-3">
                 <Info label="Alamat">{row.partner?.address}</Info>
                 <Info label="Website">
                   {row.partner?.website && /^https?:\/\//i.test(row.partner.website) ? (
@@ -152,7 +192,7 @@ export default function CooperationDetailPage({ params }: { params: Promise<{ id
                       href={row.partner.website}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-[#087f72]"
+                      className="text-primary hover:underline"
                     >
                       {row.partner.website}
                     </a>
@@ -163,7 +203,10 @@ export default function CooperationDetailPage({ params }: { params: Promise<{ id
                 <Info label="Kontak mitra">
                   {row.partner?.contacts?.length
                     ? row.partner.contacts.map((c: any) => (
-                        <span key={c.id} className="block">
+                        <span
+                          key={c.id}
+                          className="block"
+                        >
                           {c.name}
                           {c.position ? ` (${c.position})` : ''}
                           {c.isPrimary ? ' ★' : ''}
@@ -176,7 +219,7 @@ export default function CooperationDetailPage({ params }: { params: Promise<{ id
               </div>
             </div>
 
-            <div className="mt-4 grid gap-5 rounded-xl border bg-white p-5 sm:grid-cols-2">
+            <div className={`${cardClass} mt-4 grid gap-5 sm:grid-cols-2`}>
               <Info label="Unit pemilik">{row.organizationalUnit?.name}</Info>
               <Info label="Diinput oleh">
                 {row.createdBy?.name ? `${row.createdBy.name}, ${formatDate(row.createdAt)}` : null}
@@ -193,111 +236,117 @@ export default function CooperationDetailPage({ params }: { params: Promise<{ id
               <Info label="Catatan">{row.notes}</Info>
             </div>
 
-            <h2 className="mb-3 mt-8 text-lg font-bold">Dokumen ({row.documents.length})</h2>
-            {row.documents.length > 0 ? (
-              <DataTable
-                columns={['Dokumen', 'Induk', 'Masa berlaku', 'Validasi', 'Pengunggah', 'Link']}
-                rows={row.documents.map((d: any) => ({
-                  Dokumen: (
-                    <div>
-                      <p className="font-semibold">{d.title}</p>
-                      <p className="text-xs text-slate-500">
-                        {d.documentType}
-                        {d.documentNumber ? ` · No. ${d.documentNumber}` : ''}
-                      </p>
-                      <p className="text-xs text-slate-500">
-                        Unit: {d.ownerUnit?.name ?? row.organizationalUnit?.name ?? '-'}
-                      </p>
-                    </div>
-                  ),
-                  Induk: d.parent ? `${d.parent.documentType}: ${d.parent.title}` : '-',
-                  'Masa berlaku': (
-                    <div className="space-y-1">
-                      <p className="text-xs">
-                        {formatDate(d.startDate)} – {formatDate(d.endDate)}
-                      </p>
-                      <ExpiryBadge
-                        endDate={d.endDate}
-                        superseded={!!d.supersededAt}
-                        validated={d.validationStatus === 'TERVALIDASI'}
+            <Section
+              title="Dokumen"
+              count={row.documents.length}
+            >
+              {row.documents.length > 0 ? (
+                <DataTable
+                  columns={['Dokumen', 'Induk', 'Masa berlaku', 'Validasi', 'Pengunggah', 'Link']}
+                  rows={row.documents.map((d: any) => ({
+                    Dokumen: (
+                      <div className="min-w-48">
+                        <p className="font-medium text-foreground">{d.title}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {d.documentType}
+                          {d.documentNumber ? ` · No. ${d.documentNumber}` : ''}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          Unit: {d.ownerUnit?.name ?? row.organizationalUnit?.name ?? '-'}
+                        </p>
+                      </div>
+                    ),
+                    Induk: d.parent ? `${d.parent.documentType}: ${d.parent.title}` : '-',
+                    'Masa berlaku': (
+                      <div className="space-y-1">
+                        <p className="whitespace-nowrap text-xs">
+                          {formatDate(d.startDate)} – {formatDate(d.endDate)}
+                        </p>
+                        <ExpiryBadge
+                          endDate={d.endDate}
+                          superseded={!!d.supersededAt}
+                          validated={d.validationStatus === 'TERVALIDASI'}
+                        />
+                      </div>
+                    ),
+                    Validasi: (
+                      <ValidationBadge
+                        status={d.validationStatus}
+                        note={d.validationNote}
+                        by={d.validatedBy?.name}
+                        at={d.validatedAt}
                       />
-                    </div>
-                  ),
-                  Validasi: (
-                    <ValidationBadge
-                      status={d.validationStatus}
-                      note={d.validationNote}
-                      by={d.validatedBy?.name}
-                      at={d.validatedAt}
-                    />
-                  ),
-                  Pengunggah: (
-                    <div>
-                      <p>{d.uploadedBy?.name ?? '-'}</p>
-                      <p className="text-xs text-slate-500">{formatDate(d.createdAt)}</p>
-                    </div>
-                  ),
-                  Link: <DocumentLink id={d.id} />,
-                }))}
-              />
-            ) : (
-              <EmptyState text="Belum ada dokumen." />
-            )}
+                    ),
+                    Pengunggah: (
+                      <div>
+                        <p>{d.uploadedBy?.name ?? '-'}</p>
+                        <p className="text-xs text-muted-foreground">{formatDate(d.createdAt)}</p>
+                      </div>
+                    ),
+                    Link: <DocumentLink id={d.id} />,
+                  }))}
+                />
+              ) : (
+                <EmptyState text="Belum ada dokumen." />
+              )}
+            </Section>
 
-            <h2 className="mb-3 mt-8 text-lg font-bold">Kegiatan ({row.activities.length})</h2>
-            {row.activities.length > 0 ? (
-              <DataTable
-                columns={['Kegiatan', 'Unit pelaksana', 'Periode', 'Peserta', 'Dokumen', 'Status', 'Aksi']}
-                rows={row.activities.map((a: any) => ({
-                  Kegiatan: (
-                    <div>
-                      <p className="font-semibold">{a.activityName}</p>
-                      <p className="text-xs text-slate-500">{a.activityType}</p>
-                    </div>
-                  ),
-                  'Unit pelaksana': a.organizationalUnit?.name ?? '-',
-                  Periode: `${formatDate(a.startDate)} – ${formatDate(a.endDate)}`,
-                  Peserta: a._count.participants,
-                  Dokumen: a._count.documents,
-                  Status: activityStatusLabel[a.status] ?? a.status,
-                  Aksi: (
-                    <span className="flex gap-3">
-                      <Link
-                        className="font-semibold text-[#087f72]"
-                        href={`/activities/${a.id}/participants`}
-                      >
-                        Peserta
-                      </Link>
-                      <Link
-                        className="font-semibold text-[#087f72]"
-                        href={`/activities/${a.id}/documents`}
-                      >
-                        Dokumen
-                      </Link>
-                    </span>
-                  ),
-                }))}
-              />
-            ) : (
-              <EmptyState text="Belum ada kegiatan." />
-            )}
+            <Section
+              title="Kegiatan"
+              count={row.activities.length}
+            >
+              {row.activities.length > 0 ? (
+                <DataTable
+                  columns={['Kegiatan', 'Unit pelaksana', 'Periode', 'Peserta', 'Dokumen', 'Status', 'Aksi']}
+                  rows={row.activities.map((a: any) => ({
+                    Kegiatan: (
+                      <div className="min-w-48">
+                        <p className="font-medium text-foreground">{a.activityName}</p>
+                        <p className="text-xs text-muted-foreground">{a.activityType}</p>
+                      </div>
+                    ),
+                    'Unit pelaksana': a.organizationalUnit?.name ?? '-',
+                    Periode: (
+                      <span className="whitespace-nowrap">
+                        {formatDate(a.startDate)} – {formatDate(a.endDate)}
+                      </span>
+                    ),
+                    Peserta: a._count.participants,
+                    Dokumen: a._count.documents,
+                    Status: activityStatusLabel[a.status] ?? a.status,
+                    Aksi: (
+                      <div className="flex gap-2">
+                        <Link
+                          className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                          href={`/activities/${a.id}/participants`}
+                        >
+                          Peserta
+                        </Link>
+                        <Link
+                          className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                          href={`/activities/${a.id}/documents`}
+                        >
+                          Dokumen
+                        </Link>
+                      </div>
+                    ),
+                  }))}
+                />
+              ) : (
+                <EmptyState text="Belum ada kegiatan." />
+              )}
+            </Section>
           </>
         )}
-        {!row && !error && <p className="text-sm text-slate-500">Memuat...</p>}
+        {!row && !error && <p className="text-sm text-muted-foreground">Memuat...</p>}
       </ModulePage>
 
       {modal === 'delete' && row && (
         <ActionModal
           title={`Hapus kerja sama "${row.name}"?`}
+          description="Dokumen, kegiatan, dan peserta kerja sama ini ikut terhapus. Tindakan ini tidak dapat dibatalkan."
           submitLabel="Hapus"
-          fields={[
-            {
-              name: 'info',
-              label:
-                'Dokumen, kegiatan, dan peserta kerja sama ini ikut terhapus. Tindakan ini tidak dapat dibatalkan.',
-              disabled: true,
-            },
-          ]}
+          destructive
           onSubmit={async () => {
             const result = await deleteCooperation(row.id)
             if (result.ok) router.push('/cooperations')

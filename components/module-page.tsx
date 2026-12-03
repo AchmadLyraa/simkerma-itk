@@ -1,7 +1,8 @@
 'use client'
 
+import Link from 'next/link'
 import { FormEvent, ReactNode, useState } from 'react'
-import { Inbox, Plus, X } from 'lucide-react'
+import { ArrowLeft, Inbox, Plus, X } from 'lucide-react'
 import { PageHeader } from '@/components/page-header'
 import { Button } from '@/components/ui/button'
 import { inputClass, labelClass } from '@/components/ui/field-styles'
@@ -37,6 +38,9 @@ type ModulePageProps = {
   onSubmit?: SubmitHandler
   fields?: FormField[]
   error?: string | null
+  headerActions?: ReactNode
+  backHref?: string
+  backLabel?: string
   children?: ReactNode
 }
 
@@ -53,21 +57,38 @@ export function ModulePage({
   onSubmit,
   fields = [],
   error,
+  headerActions,
+  backHref,
+  backLabel,
   children,
 }: ModulePageProps) {
   const [open, setOpen] = useState(false)
   return (
     <main className="min-w-0 p-4 text-foreground sm:p-6 lg:p-8">
       <div className="mx-auto max-w-7xl">
+        {backHref && (
+          <Link
+            href={backHref}
+            className="mb-3 inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+          >
+            <ArrowLeft size={16} />
+            {backLabel ?? 'Kembali'}
+          </Link>
+        )}
         <PageHeader
           title={title}
           description={description}
           actions={
-            onSubmit && (
-              <Button onClick={() => setOpen(true)}>
-                <Plus />
-                {actionLabel}
-              </Button>
+            (headerActions || onSubmit) && (
+              <>
+                {headerActions}
+                {onSubmit && (
+                  <Button onClick={() => setOpen(true)}>
+                    <Plus />
+                    {actionLabel}
+                  </Button>
+                )}
+              </>
             )
           }
         />
@@ -147,6 +168,8 @@ export function ActionModal({
   onClose,
   submitLabel = 'Simpan',
   initialValues,
+  description,
+  destructive = false,
 }: {
   title: string
   fields?: FormField[]
@@ -154,6 +177,8 @@ export function ActionModal({
   onClose: () => void
   submitLabel?: string
   initialValues?: Record<string, string>
+  description?: string
+  destructive?: boolean
 }) {
   // Rapikan isian dinamis: kosongkan nilai yang tidak lagi valid,
   // dan isi otomatis jika hanya ada satu pilihan yang tersedia.
@@ -215,6 +240,7 @@ export function ActionModal({
         </div>
 
         <div className="grid gap-4 overflow-y-auto px-5 py-5 sm:px-6">
+          {description && <p className="text-sm text-muted-foreground">{description}</p>}
           {fields
             .filter((field) => !field.showIf || field.showIf(data))
             .map((field) => {
@@ -349,6 +375,7 @@ export function ActionModal({
           </Button>
           <Button
             type="submit"
+            variant={destructive ? 'destructive' : 'default'}
             loading={busy}
           >
             {busy ? 'Menyimpan...' : submitLabel}

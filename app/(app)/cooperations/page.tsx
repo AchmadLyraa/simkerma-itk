@@ -1,7 +1,10 @@
 'use client'
 import Link from 'next/link'
-import { useEffect, useState } from 'react'
+import { FormEvent, useEffect, useState } from 'react'
+import { Download } from 'lucide-react'
 import { DataTable, EmptyState, ModulePage, type FormField } from '@/components/module-page'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { inputClass } from '@/components/ui/field-styles'
 import {
   createCooperation,
   getCooperationFilterOptions,
@@ -14,6 +17,7 @@ import { getPartners } from '@/app/actions/partners'
 import { getScopedOrganizationalUnits } from '@/app/actions/organizational-units'
 import { errorMessage } from '@/lib/error-message'
 import { canInputRole } from '@/lib/roles'
+import { cn } from '@/lib/utils'
 import { exportCooperationDocuments } from '@/app/actions/exports'
 import {
   expiryBadgeClass,
@@ -49,7 +53,17 @@ const documentSummary = (documents: { documentType: string }[]) => {
   return parts.length ? parts.join(', ') : 'Belum ada'
 }
 
-const inputClass = 'h-9 w-full rounded-lg border border-slate-300 bg-white px-2 text-xs'
+const filterInputClass = cn(inputClass, 'h-9')
+const badgeBase = 'inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ring-1'
+
+function FilterLabel({ text, children }: { text: string; children: React.ReactNode }) {
+  return (
+    <label className="grid gap-1.5">
+      <span className="text-xs font-medium text-muted-foreground">{text}</span>
+      {children}
+    </label>
+  )
+}
 
 function Select({
   label,
@@ -63,17 +77,23 @@ function Select({
   options: { label: string; value: string }[]
 }) {
   return (
-    <label className="grid gap-1">
-      <span className="text-[11px] font-semibold text-slate-500">{label}</span>
-      <select value={value} onChange={(e) => onChange(e.target.value)} className={inputClass}>
+    <FilterLabel text={label}>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className={filterInputClass}
+      >
         <option value="">Semua</option>
         {options.map((o) => (
-          <option key={o.value} value={o.value}>
+          <option
+            key={o.value}
+            value={o.value}
+          >
             {o.label}
           </option>
         ))}
       </select>
-    </label>
+    </FilterLabel>
   )
 }
 
@@ -88,6 +108,7 @@ export default function CooperationsPage() {
   const [error, setError] = useState<string | null>(null)
   const [draft, setDraft] = useState<Filters>(EMPTY_FILTERS)
   const [applied, setApplied] = useState<Filters>(EMPTY_FILTERS)
+  const [exporting, setExporting] = useState(false)
 
   const load = () =>
     getCooperations(applied)
@@ -122,22 +143,32 @@ export default function CooperationsPage() {
     setDraft((prev) => ({ ...prev, [name]: value }))
   const filtered = Object.values(applied).some((v) => v)
 
+  function applyFilters(event: FormEvent) {
+    event.preventDefault()
+    setApplied(draft)
+  }
+
   async function exportExcel() {
-    const result = await exportCooperationDocuments(applied)
-    if (!result.ok) {
-      setError(result.error)
-      return
+    setExporting(true)
+    try {
+      const result = await exportCooperationDocuments(applied)
+      if (!result.ok) {
+        setError(result.error)
+        return
+      }
+      const bytes = Uint8Array.from(atob(result.data.base64), (c) => c.charCodeAt(0))
+      const blob = new Blob([bytes], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = result.data.filename
+      link.click()
+      URL.revokeObjectURL(url)
+    } finally {
+      setExporting(false)
     }
-    const bytes = Uint8Array.from(atob(result.data.base64), (c) => c.charCodeAt(0))
-    const blob = new Blob([bytes], {
-      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = result.data.filename
-    link.click()
-    URL.revokeObjectURL(url)
   }
 
   const fields: FormField[] = [
@@ -192,6 +223,16 @@ export default function CooperationsPage() {
       description="Arsip kerja sama ITK: cari berdasarkan mitra, wilayah, unit, dokumen, tahun, dan kegiatan."
       error={error}
       fields={canCreate ? fields : undefined}
+      headerActions={
+        <Button
+          variant="outline"
+          onClick={exportExcel}
+          loading={exporting}
+        >
+          {!exporting && <Download />}
+          Ekspor Excel
+        </Button>
+      }
       onSubmit={
         canCreate
           ? async (data) => {
@@ -210,21 +251,19 @@ export default function CooperationsPage() {
           : undefined
       }
     >
-      <div className="mb-6 rounded-xl border bg-white p-4">
+      <form
+        onSubmit={applyFilters}
+        className="mb-6 rounded-xl border bg-card p-4 shadow-sm"
+      >
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <label className="grid gap-1">
-            <span className="text-[11px] font-semibold text-slate-500">
-              Cari nama kerja sama atau mitra
-            </span>
+          <FilterLabel text="Cari nama kerja sama atau mitra">
             <input
               value={draft.q ?? ''}
               onChange={(e) => setField('q', e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') setApplied(draft)
-              }}
-              className={inputClass}
+              placeholder="Ketik lalu tekan Enter"
+              className={filterInputClass}
             />
-          </label>
+          </FilterLabel>
           <Select
             label="Mitra"
             value={draft.partnerId ?? ''}
@@ -270,51 +309,44 @@ export default function CooperationsPage() {
               { label: 'Ditolak', value: 'DITOLAK' },
             ]}
           />
-          <label className="grid gap-1">
-            <span className="text-[11px] font-semibold text-slate-500">Tahun mulai</span>
+          <FilterLabel text="Tahun mulai">
             <input
               value={draft.year ?? ''}
               onChange={(e) => setField('year', e.target.value)}
               placeholder="mis. 2025"
               inputMode="numeric"
-              className={inputClass}
+              className={filterInputClass}
             />
-          </label>
-          <label className="grid gap-1">
-            <span className="text-[11px] font-semibold text-slate-500">
-              Jenis kegiatan (mis. Magang)
-            </span>
+          </FilterLabel>
+          <FilterLabel text="Jenis kegiatan (mis. Magang)">
             <input
               value={draft.activityType ?? ''}
               onChange={(e) => setField('activityType', e.target.value)}
-              className={inputClass}
+              className={filterInputClass}
             />
-          </label>
+          </FilterLabel>
         </div>
-        <div className="mt-4 flex gap-2">
-          <button
-            onClick={() => setApplied(draft)}
-            className="rounded-lg bg-[#087f72] px-4 py-2 text-xs font-semibold text-white"
+        <div className="mt-4 flex flex-wrap items-center gap-2 border-t pt-4">
+          <Button
+            type="submit"
+            size="sm"
           >
-            Terapkan
-          </button>
-          <button
+            Terapkan filter
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
             onClick={() => {
               setDraft(EMPTY_FILTERS)
               setApplied(EMPTY_FILTERS)
             }}
-            className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold"
           >
             Reset
-          </button>
-          <button
-            onClick={exportExcel}
-            className="ml-auto rounded-lg border border-[#087f72] px-4 py-2 text-xs font-semibold text-[#087f72]"
-          >
-            Ekspor Excel
-          </button>
+          </Button>
+          <p className="ml-auto text-xs text-muted-foreground">{rows.length} kerja sama</p>
         </div>
-      </div>
+      </form>
 
       {rows.length > 0 ? (
         <DataTable
@@ -329,18 +361,18 @@ export default function CooperationsPage() {
           ]}
           rows={rows.map((row) => ({
             'Kerja sama': (
-              <div>
-                <p className="font-semibold">{row.name}</p>
-                <p className="text-xs text-slate-500">Mitra: {row.partner?.name ?? '-'}</p>
+              <div className="min-w-48">
+                <p className="font-medium text-foreground">{row.name}</p>
+                <p className="text-xs text-muted-foreground">Mitra: {row.partner?.name ?? '-'}</p>
               </div>
             ),
             'Unit & penginput': (
-              <div>
+              <div className="min-w-40">
                 <p>{row.organizationalUnit?.name ?? '-'}</p>
-                <p className="text-xs text-slate-500">oleh {row.createdBy?.name ?? '-'}</p>
+                <p className="text-xs text-muted-foreground">oleh {row.createdBy?.name ?? '-'}</p>
               </div>
             ),
-            Dokumen: documentSummary(row.documents),
+            Dokumen: <span className="whitespace-nowrap">{documentSummary(row.documents)}</span>,
             'Masa berlaku': (() => {
               const live = row.documents.filter(
                 (d: any) => d.validationStatus === 'TERVALIDASI' && !d.supersededAt,
@@ -348,48 +380,38 @@ export default function CooperationsPage() {
               const status = mostUrgentExpiry(live.map((d: any) => d.endDate))
               if (!status) {
                 return (
-                  <span className="text-xs text-slate-400">
+                  <span className="text-xs text-muted-foreground">
                     {row.documents.length ? 'Belum ada dokumen valid' : 'Belum ada dokumen'}
                   </span>
                 )
               }
-              return (
-                <span
-                  className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${expiryBadgeClass[status]}`}
-                >
-                  {expiryLabel[status]}
-                </span>
-              )
+              return <span className={`${badgeBase} ${expiryBadgeClass[status]}`}>{expiryLabel[status]}</span>
             })(),
             Validasi: (() => {
-              const status = summarizeValidation(
-                row.documents.map((d: any) => d.validationStatus),
-              )
+              const status = summarizeValidation(row.documents.map((d: any) => d.validationStatus))
               if (!status) return '-'
               return (
-                <span
-                  className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${validationBadgeClass[status]}`}
-                >
+                <span className={`${badgeBase} ${validationBadgeClass[status]}`}>
                   {validationLabel[status]}
                 </span>
               )
             })(),
             Wilayah: row.region?.name ?? '-',
             Aksi: (
-              <span className="flex gap-3">
+              <div className="flex gap-2">
                 <Link
-                  className="rounded-md border border-[#087f72] px-3 py-1 text-xs font-semibold text-[#087f72] hover:bg-[#e8f6f4]"
+                  className={buttonVariants({ variant: 'outline', size: 'sm' })}
                   href={`/cooperations/${row.id}`}
                 >
                   Detail
                 </Link>
                 <Link
-                  className="rounded-md border border-slate-300 px-3 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  className={buttonVariants({ variant: 'ghost', size: 'sm' })}
                   href={`/cooperations/${row.id}/documents`}
                 >
                   Dokumen
                 </Link>
-              </span>
+              </div>
             ),
           }))}
         />
