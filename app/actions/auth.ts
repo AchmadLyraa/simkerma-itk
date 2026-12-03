@@ -30,10 +30,16 @@ export async function signIn(
       passwordHash: true,
       isActive: true,
       sessionVersion: true,
+      roles: { select: { role: { select: { name: true } } } },
     },
   })
   const valid = user && user.isActive && (await verifyPassword(password, user.passwordHash))
   if (!user || !valid) return { error: 'Email atau kata sandi tidak valid.' }
+  // Dicek setelah kata sandi benar supaya status role tidak bocor ke orang lain.
+  const hasRole = user.roles.some((r) =>
+    (ROLE_PRIORITY as readonly string[]).includes(r.role.name),
+  )
+  if (!hasRole) return { error: 'Akun ini belum memiliki role. Hubungi Super Admin.' }
   const cookieJar = await cookies()
   cookieJar.set(SESSION_COOKIE, await createSessionToken(user.id, user.sessionVersion), {
     httpOnly: true,
