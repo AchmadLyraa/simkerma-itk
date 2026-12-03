@@ -57,9 +57,11 @@ export async function exportCooperationDocuments(filters: CooperationFilters = {
     for (const d of documents) {
       const expiry = d.supersededAt
         ? 'Diperpanjang'
-        : d.validationStatus !== 'TERVALIDASI'
-          ? 'Belum dipantau'
-          : expiryLabel[getExpiryStatus(d.endDate)]
+        : d.validationStatus === 'DITOLAK'
+          ? 'Ditolak, tidak dipantau'
+          : d.validationStatus !== 'TERVALIDASI'
+            ? 'Menunggu validasi'
+            : expiryLabel[getExpiryStatus(d.endDate)]
       sheet.addRow({
         cooperation: d.cooperation.name,
         partner: d.cooperation.partner.name,

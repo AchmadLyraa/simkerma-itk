@@ -1,6 +1,6 @@
 'use client'
 import Link from 'next/link'
-import { FormEvent, useEffect, useState } from 'react'
+import { FormEvent, useEffect, useRef, useState } from 'react'
 import { Download } from 'lucide-react'
 import { DataTable, EmptyState, ModulePage, type FormField } from '@/components/module-page'
 import { Button, buttonVariants } from '@/components/ui/button'
@@ -115,19 +115,26 @@ export default function CooperationsPage() {
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [total, setTotal] = useState(0)
 
-  const load = () =>
-    getCooperations(applied, { page, pageSize })
+  const requestId = useRef(0)
+
+  // Jawaban lama yang datang terlambat diabaikan.
+  const load = () => {
+    const id = ++requestId.current
+    return getCooperations(applied, { page, pageSize })
       .then((data) => {
+        if (id !== requestId.current) return
         setRows(data.rows)
         setTotal(data.total)
         if (data.page !== page) setPage(data.page)
         setError(null)
       })
       .catch((e) => {
+        if (id !== requestId.current) return
         setRows([])
         setTotal(0)
         setError(errorMessage(e))
       })
+  }
 
   useEffect(() => {
     load()
