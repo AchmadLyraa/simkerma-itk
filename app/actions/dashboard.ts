@@ -12,6 +12,45 @@ function withNames(names: NameRow[], counts: CountRow[]) {
   return counts.map((c) => ({ name: nameById.get(c.id) ?? c.id, count: c.count }))
 }
 
+// Jumlah kerja sama per tahun (startDate, jika kosong createdAt), dihitung di database.
+// Rentang tahun dibatasi 60 tahun ke belakang supaya salah ketik tanggal tidak memicu ratusan query.
+async function cooperationsByYear() {
+  const range = await prisma.cooperation.aggregate({
+    _min: { startDate: true, createdAt: true },
+    _max: { startDate: true, createdAt: true },
+  })
+  const lows = [range._min.startDate, range._min.createdAt].filter(
+    (d): d is Date => d !== null,
+  )
+  const highs = [range._max.startDate, range._max.createdAt].filter(
+    (d): d is Date => d !== null,
+  )
+  if (lows.length === 0 || highs.length === 0) return []
+
+  const last = Math.max(...highs.map((d) => d.getFullYear()))
+  const first = Math.max(Math.min(...lows.map((d) => d.getFullYear())), last - 60)
+
+  const years: number[] = []
+  for (let year = last; year >= first; year--) years.push(year)
+
+  const counts = await Promise.all(
+    years.map(async (year) => {
+      const from = new Date(year, 0, 1)
+      const to = new Date(year + 1, 0, 1)
+      const count = await prisma.cooperation.count({
+        where: {
+          OR: [
+            { startDate: { gte: from, lt: to } },
+            { startDate: null, createdAt: { gte: from, lt: to } },
+          ],
+        },
+      })
+      return { year, count }
+    }),
+  )
+  return counts.filter((row) => row.count > 0)
+}
+
 // Dashboard bersifat global: semua role melihat data seluruh unit.
 export async function getDashboardSummary() {
   await requireScope()
@@ -38,7 +77,7 @@ export async function getDashboardSummary() {
     pendingActivityDocs,
     expiringDocuments,
     recentPartners,
-    yearRows,
+    byYear,
     byTridharma,
     byRegion,
     byCategory,
@@ -88,7 +127,7 @@ export async function getDashboardSummary() {
       orderBy: { updatedAt: 'desc' },
       take: 10,
     }),
-    prisma.cooperation.findMany({ select: { startDate: true, createdAt: true } }),
+    cooperationsByYear(),
     prisma.cooperationTridharmaCategory.groupBy({
       by: ['tridharmaCategoryId'],
       _count: { _all: true },
@@ -128,13 +167,7 @@ export async function getDashboardSummary() {
     }),
   ])
 
-  const yearCounts = new Map<number, number>()
-  for (const row of yearRows) {
-    const year = (row.startDate ?? row.createdAt).getFullYear()
-    yearCounts.set(year, (yearCounts.get(year) ?? 0) + 1)
-  }
-
-  return {
+    return {
     partners,
     cooperations,
     activities,
@@ -149,9 +182,7 @@ export async function getDashboardSummary() {
     },
     expiringDocuments,
     recentPartners,
-    byYear: [...yearCounts.entries()]
-      .sort((a, b) => b[0] - a[0])
-      .map(([year, count]) => ({ year, count })),
+    byYear,
     byTridharma: withNames(
       tridharmaNames,
       byTridharma.map((x) => ({ id: x.tridharmaCategoryId, count: x._count._all })),
