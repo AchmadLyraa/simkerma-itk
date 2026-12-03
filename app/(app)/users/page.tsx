@@ -48,6 +48,15 @@ const roles: RoleName[] = [
 
 const roleOptions = roles.map((r) => ({ label: roleLabel[r], value: r }))
 
+// Tipe unit yang sah untuk scope tiap role.
+const unitTypeByRole: Record<RoleName, string> = {
+  SUPER_ADMIN: 'INSTITUTION',
+  PENGELOLA_LPPM: 'INSTITUTION',
+  PENGELOLA_FAKULTAS: 'FACULTY',
+  PENGELOLA_JURUSAN: 'DEPARTMENT',
+  PENGELOLA_PRODI: 'STUDY_PROGRAM',
+}
+
 const dangerClass = 'border-destructive/30 text-destructive hover:bg-destructive/10'
 
 export default function UsersPage() {
@@ -79,10 +88,16 @@ export default function UsersPage() {
       .catch(() => setUnits([]))
   }, [])
 
-  const unitOptions = units.map((x) => ({
-    label: `${x.name} (${unitTypeLabel[x.type] ?? x.type})`,
-    value: x.id,
-  }))
+  const unitOptionsFor = (role?: string) => {
+      const expected = role ? unitTypeByRole[role as RoleName] : undefined
+      if (!expected) return []
+      return units
+        .filter((x) => x.type === expected)
+        .map((x) => ({
+          label: `${x.name} (${unitTypeLabel[x.type] ?? x.type})`,
+          value: x.id,
+        }))
+    }
 
   return (
     <>
@@ -104,7 +119,8 @@ export default function UsersPage() {
           {
             name: 'organizationalUnitId',
             label: 'Unit scope',
-            options: unitOptions,
+            getOptions: (d) => unitOptionsFor(d.role),
+            helpText: 'Pilihan mengikuti role. Super Admin dan LPPM berada di tingkat Institut.',
             required: true,
           },
         ]}
@@ -164,7 +180,7 @@ export default function UsersPage() {
                           {
                             name: 'organizationalUnitId',
                             label: 'Unit scope',
-                            options: unitOptions,
+                            getOptions: (d) => unitOptionsFor(d.role),
                             required: true,
                           },
                         ],

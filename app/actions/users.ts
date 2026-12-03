@@ -17,6 +17,7 @@ const ROLES = [
 type RoleName = (typeof ROLES)[number]
 
 const roleUnitType: Record<string, string> = {
+  SUPER_ADMIN: 'INSTITUTION',
   PENGELOLA_LPPM: 'INSTITUTION',
   PENGELOLA_FAKULTAS: 'FACULTY',
   PENGELOLA_JURUSAN: 'DEPARTMENT',

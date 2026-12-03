@@ -1,5 +1,5 @@
+import Image from 'next/image'
 import { redirect } from 'next/navigation'
-import { Building2 } from 'lucide-react'
 import { getCurrentUser } from '@/app/actions/auth'
 import { LoginForm } from '@/components/login-form'
 
@@ -9,9 +9,14 @@ export default async function LoginPage() {
     <main className="grid min-h-screen place-items-center bg-background px-4 py-10">
       <section className="w-full max-w-sm rounded-2xl border bg-card p-6 shadow-sm sm:p-8">
         <div className="flex items-center gap-3">
-          <div className="grid size-10 place-items-center rounded-xl bg-primary text-primary-foreground">
-            <Building2 size={20} />
-          </div>
+          <Image
+            src="/Logo_ITK_White_BG.jpg"
+            alt="Logo Institut Teknologi Kalimantan"
+            width={44}
+            height={44}
+            priority
+            className="size-11 shrink-0 object-contain"
+          />
           <div>
             <p className="text-sm font-semibold tracking-wide text-foreground">SIMKERMA</p>
             <p className="text-xs text-muted-foreground">Institut Teknologi Kalimantan</p>

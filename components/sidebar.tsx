@@ -1,5 +1,6 @@
 'use client'
 
+import Image from 'next/image'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
@@ -107,6 +108,13 @@ export function Sidebar({
         >
           <Menu />
         </Button>
+        <Image
+          src="/Logo_ITK_White_BG.jpg"
+          alt="Logo Institut Teknologi Kalimantan"
+          width={28}
+          height={28}
+          className="size-7 shrink-0 object-contain"
+        />
         <p className="text-sm font-semibold tracking-wide text-foreground">SIMKERMA</p>
       </div>
 
@@ -121,9 +129,14 @@ export function Sidebar({
         className={`fixed inset-y-0 left-0 z-40 flex w-[248px] flex-col border-r border-sidebar-border bg-sidebar transition-transform duration-200 lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}
       >
         <div className="flex h-16 items-center gap-3 border-b border-sidebar-border px-5">
-          <div className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground">
-            <Building2 size={18} />
-          </div>
+          <Image
+            src="/Logo_ITK_White_BG.jpg"
+            alt="Logo Institut Teknologi Kalimantan"
+            width={36}
+            height={36}
+            priority
+            className="size-9 shrink-0 object-contain"
+          />
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold tracking-wide text-foreground">SIMKERMA</p>
             <p className="text-[11px] text-muted-foreground">Institut Teknologi Kalimantan</p>
