@@ -12,8 +12,10 @@ import {
   createOrganizationalUnit,
   deleteOrganizationalUnit,
   getOrganizationalUnits,
+  getOrganizationalUnitsPage,
   updateOrganizationalUnit,
 } from '@/app/actions/organizational-units'
+import { Pagination, usePagination } from '@/components/pagination'
 import { errorMessage } from '@/lib/error-message'
 import { unitTypeLabel } from '@/lib/roles'
 
@@ -40,17 +42,25 @@ const parentTypeOf: Record<string, string | null> = {
 
 export default function OrganizationalUnitsPage() {
   const [rows, setRows] = useState<any[]>([])
+  const [allUnits, setAllUnits] = useState<any[]>([])
   const [modal, setModal] = useState<ModalState | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [total, setTotal] = useState(0)
+  const { page, pageSize, setPage, changePageSize } = usePagination()
 
+  // rows = isi tabel (satu halaman); allUnits = daftar lengkap untuk opsi parent.
   const load = () =>
-    getOrganizationalUnits()
-      .then((data) => {
-        setRows(data)
+    Promise.all([getOrganizationalUnitsPage({ page, pageSize }), getOrganizationalUnits()])
+      .then(([pageData, all]) => {
+        setRows(pageData.rows)
+        setTotal(pageData.total)
+        setAllUnits(all)
+        if (pageData.page !== page) setPage(pageData.page)
         setError(null)
       })
       .catch((e) => {
         setRows([])
+        setTotal(0)
         setError(errorMessage(e))
       })
 
@@ -61,13 +71,13 @@ export default function OrganizationalUnitsPage() {
 
   useEffect(() => {
     load()
-  }, [])
+  }, [page, pageSize])
 
   const parentOptions = (type?: string, excludeId?: string) => {
     if (!type) return [{ label: 'Pilih tipe unit dulu', value: '' }]
     const expected = parentTypeOf[type]
     if (!expected) return [{ label: 'Tanpa parent (institusi)', value: '' }]
-    return rows
+    return allUnits
       .filter((x) => x.type === expected && x.id !== excludeId)
       .map((x) => ({ label: x.name, value: x.id }))
   }
@@ -162,6 +172,15 @@ export default function OrganizationalUnitsPage() {
           />
         ) : (
           !error && <EmptyState text="Belum ada unit organisasi." />
+        )}
+        {total > 0 && (
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onPageChange={setPage}
+            onPageSizeChange={changePageSize}
+          />
         )}
       </ModulePage>
       {modal && (

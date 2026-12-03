@@ -9,6 +9,7 @@ import {
 } from '@/lib/rbac'
 import { writeAuditLog } from '@/lib/audit'
 import { safe } from '@/lib/error-message'
+import { resolvePage, type PaginationInput } from '@/lib/pagination'
 
 type Scope = Awaited<ReturnType<typeof requireScope>>
 
@@ -50,7 +51,10 @@ async function writableActivity(id: string, scope: Scope) {
   return { existing, ids }
 }
 
-export async function getActivitiesByCooperation(cooperationId: string) {
+export async function getActivitiesByCooperation(
+  cooperationId: string,
+  pagination: PaginationInput = {},
+) {
   const scope = await requireScope()
   const ids = await scopedOrganizationalUnitIds(scope)
   const cooperation = await prisma.cooperation.findUnique({
@@ -58,22 +62,33 @@ export async function getActivitiesByCooperation(cooperationId: string) {
     select: { id: true },
   })
   if (!cooperation) throw new Error('NOT_FOUND')
+  const total = await prisma.cooperationActivity.count({ where: { cooperationId } })
+  const { page, pageSize, skip, take } = resolvePage(pagination, total)
   const rows = await prisma.cooperationActivity.findMany({
     where: { cooperationId },
     include: {
-      participants: true,
-      documents: true,
       organizationalUnit: { select: { name: true } },
+      _count: { select: { participants: true, documents: true } },
     },
-    orderBy: { startDate: 'desc' },
+    orderBy: [{ startDate: 'desc' }, { id: 'desc' }],
+    skip,
+    take,
   })
-  return rows.map((row) => ({
-    ...row,
-    canEdit: canWriteUnit(scope, ids, row.organizationalUnitId),
-  }))
+  return {
+    rows: rows.map((row) => ({
+      ...row,
+      canEdit: canWriteUnit(scope, ids, row.organizationalUnitId),
+    })),
+    total,
+    page,
+    pageSize,
+  }
 }
 
-export async function getActivityParticipants(activityId: string) {
+export async function getActivityParticipants(
+  activityId: string,
+  pagination: PaginationInput = {},
+) {
   const scope = await requireScope()
   const ids = await scopedOrganizationalUnitIds(scope)
   const activity = await prisma.cooperationActivity.findUnique({
@@ -81,15 +96,24 @@ export async function getActivityParticipants(activityId: string) {
     select: { id: true },
   })
   if (!activity) throw new Error('NOT_FOUND')
+  const total = await prisma.activityParticipant.count({ where: { activityId } })
+  const { page, pageSize, skip, take } = resolvePage(pagination, total)
   const rows = await prisma.activityParticipant.findMany({
     where: { activityId },
     include: { organizationalUnit: { select: { name: true } } },
-    orderBy: { createdAt: 'desc' },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    skip,
+    take,
   })
-  return rows.map((row) => ({
-    ...row,
-    canEdit: canWriteUnit(scope, ids, row.organizationalUnitId),
-  }))
+  return {
+    rows: rows.map((row) => ({
+      ...row,
+      canEdit: canWriteUnit(scope, ids, row.organizationalUnitId),
+    })),
+    total,
+    page,
+    pageSize,
+  }
 }
 
 export async function getActivityInfo(activityId: string) {

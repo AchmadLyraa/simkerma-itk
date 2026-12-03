@@ -6,6 +6,7 @@ import { requireScope } from '@/lib/rbac'
 import { writeAuditLog } from '@/lib/audit'
 import { hashPassword } from '@/lib/password'
 import { safe } from '@/lib/error-message'
+import { resolvePage, type PaginationInput } from '@/lib/pagination'
 
 const ROLES = [
   'SUPER_ADMIN',
@@ -35,9 +36,11 @@ async function requireAdmin() {
   return scope
 }
 
-export async function getUsers() {
+export async function getUsers(pagination: PaginationInput = {}) {
   await requireAdmin()
-  return prisma.user.findMany({
+  const total = await prisma.user.count()
+  const { page, pageSize, skip, take } = resolvePage(pagination, total)
+  const rows = await prisma.user.findMany({
     select: {
       id: true,
       name: true,
@@ -51,8 +54,11 @@ export async function getUsers() {
         },
       },
     },
-    orderBy: { name: 'asc' },
+    orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    skip,
+    take,
   })
+  return { rows, total, page, pageSize }
 }
 
 export async function setUserRoleScope(input: { userId: string; role: RoleName; organizationalUnitId: string }) {

@@ -17,6 +17,7 @@ import {
   setUserRoleScope,
 } from '@/app/actions/users'
 import { getOrganizationalUnits } from '@/app/actions/organizational-units'
+import { Pagination, usePagination } from '@/components/pagination'
 import { errorMessage } from '@/lib/error-message'
 import { roleLabel, unitTypeLabel } from '@/lib/roles'
 import { cn } from '@/lib/utils'
@@ -64,15 +65,20 @@ export default function UsersPage() {
   const [units, setUnits] = useState<any[]>([])
   const [error, setError] = useState<string | null>(null)
   const [modal, setModal] = useState<ModalState | null>(null)
+  const [total, setTotal] = useState(0)
+  const { page, pageSize, setPage, changePageSize } = usePagination()
 
   const load = () =>
-    getUsers()
+    getUsers({ page, pageSize })
       .then((data) => {
-        setRows(data)
+        setRows(data.rows)
+        setTotal(data.total)
+        if (data.page !== page) setPage(data.page)
         setError(null)
       })
       .catch((e) => {
         setRows([])
+        setTotal(0)
         setError(errorMessage(e))
       })
 
@@ -83,6 +89,9 @@ export default function UsersPage() {
 
   useEffect(() => {
     load()
+  }, [page, pageSize])
+
+  useEffect(() => {
     getOrganizationalUnits()
       .then(setUnits)
       .catch(() => setUnits([]))
@@ -261,6 +270,15 @@ export default function UsersPage() {
           />
         ) : (
           !error && <EmptyState text="Belum ada pengguna untuk dikelola." />
+        )}
+        {total > 0 && (
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onPageChange={setPage}
+            onPageSizeChange={changePageSize}
+          />
         )}
       </ModulePage>
       {modal && (

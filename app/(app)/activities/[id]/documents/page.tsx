@@ -9,6 +9,7 @@ import {
 } from '@/components/module-page'
 import { Button } from '@/components/ui/button'
 import { DocumentLink } from '@/components/document-link'
+import { Pagination, usePagination } from '@/components/pagination'
 import {
   deleteActivityDocument,
   listActivityDocuments,
@@ -50,11 +51,15 @@ export default function ActivityDocumentsPage({ params }: { params: Promise<{ id
   const [cooperationId, setCooperationId] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<any>(null)
+  const [total, setTotal] = useState(0)
+  const { page, pageSize, setPage, changePageSize } = usePagination()
 
   const load = (activityId: string) =>
-    listActivityDocuments(activityId)
+    listActivityDocuments(activityId, { page, pageSize })
       .then((data) => {
         setRows(data.documents)
+        setTotal(data.total)
+        if (data.page !== page) setPage(data.page)
         setCanEdit(data.canEdit)
         setActivityName(data.activityName)
         setCooperationId(data.cooperationId)
@@ -62,6 +67,7 @@ export default function ActivityDocumentsPage({ params }: { params: Promise<{ id
       })
       .catch((e) => {
         setRows([])
+        setTotal(0)
         setCanEdit(false)
         setError(errorMessage(e))
       })
@@ -72,11 +78,12 @@ export default function ActivityDocumentsPage({ params }: { params: Promise<{ id
   }
 
   useEffect(() => {
-    params.then(({ id }) => {
-      setId(id)
-      load(id)
-    })
+    params.then(({ id }) => setId(id))
   }, [params])
+
+  useEffect(() => {
+    if (id) load(id)
+  }, [id, page, pageSize])
 
   return (
     <>
@@ -156,6 +163,15 @@ export default function ActivityDocumentsPage({ params }: { params: Promise<{ id
           />
         ) : (
           !error && <EmptyState text="Belum ada dokumen untuk kegiatan ini." />
+        )}
+        {total > 0 && (
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onPageChange={setPage}
+            onPageSizeChange={changePageSize}
+          />
         )}
       </ModulePage>
       {deleting && (

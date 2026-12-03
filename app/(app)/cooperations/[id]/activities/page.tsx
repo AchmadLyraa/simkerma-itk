@@ -3,6 +3,7 @@ import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { ActionModal, DataTable, EmptyState, ModulePage, type FormField } from '@/components/module-page'
 import { Button, buttonVariants } from '@/components/ui/button'
+import { Pagination, usePagination } from '@/components/pagination'
 import { createActivity, getActivitiesByCooperation, updateActivity } from '@/app/actions/activities'
 import { getScopedOrganizationalUnits } from '@/app/actions/organizational-units'
 import { errorMessage } from '@/lib/error-message'
@@ -36,15 +37,20 @@ export default function CooperationActivitiesPage({ params }: { params: Promise<
   const [editing, setEditing] = useState<any>(null)
   const [role, setRole] = useState<string | null>(null)
   const canCreate = canInputRole(role)
+  const [total, setTotal] = useState(0)
+  const { page, pageSize, setPage, changePageSize } = usePagination()
 
   const load = (cooperationId: string) =>
-    getActivitiesByCooperation(cooperationId)
+    getActivitiesByCooperation(cooperationId, { page, pageSize })
       .then((data) => {
-        setRows(data)
+        setRows(data.rows)
+        setTotal(data.total)
+        if (data.page !== page) setPage(data.page)
         setError(null)
       })
       .catch((e) => {
         setRows([])
+        setTotal(0)
         setError(errorMessage(e))
       })
 
@@ -54,10 +60,11 @@ export default function CooperationActivitiesPage({ params }: { params: Promise<
   }
 
   useEffect(() => {
-    params.then(({ id }) => {
-      setId(id)
-      load(id)
-    })
+    if (id) load(id)
+  }, [id, page, pageSize])
+
+  useEffect(() => {
+    params.then(({ id }) => setId(id))
     getCurrentUser()
       .then((user) => setRole(user ? String(user.role) : null))
       .catch(() => setRole(null))
@@ -137,8 +144,8 @@ export default function CooperationActivitiesPage({ params }: { params: Promise<
                   {formatDate(row.startDate)} – {formatDate(row.endDate)}
                 </span>
               ),
-              Peserta: row.participants?.length ?? 0,
-              Dokumen: row.documents?.length ?? 0,
+              Peserta: row._count?.participants ?? 0,
+              Dokumen: row._count?.documents ?? 0,
               Status: (
                 <span
                   className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${statusClass[row.status] ?? 'bg-muted text-muted-foreground ring-border'}`}
@@ -175,6 +182,15 @@ export default function CooperationActivitiesPage({ params }: { params: Promise<
           />
         ) : (
           !error && <EmptyState text="Belum ada kegiatan." />
+        )}
+        {total > 0 && (
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onPageChange={setPage}
+            onPageSizeChange={changePageSize}
+          />
         )}
       </ModulePage>
       {editing && (

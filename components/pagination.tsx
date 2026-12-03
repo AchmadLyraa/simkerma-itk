@@ -1,10 +1,26 @@
 'use client'
 
+import { useState } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import { Button } from '@/components/ui/button'
 import { inputClass } from '@/components/ui/field-styles'
-import { PAGE_SIZE_OPTIONS, totalPages } from '@/lib/pagination'
+import { DEFAULT_PAGE_SIZE, PAGE_SIZE_OPTIONS, totalPages } from '@/lib/pagination'
 import { cn } from '@/lib/utils'
+
+// State halaman untuk page client: ganti ukuran selalu kembali ke halaman 1.
+export function usePagination() {
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
+  return {
+    page,
+    pageSize,
+    setPage,
+    changePageSize: (size: number) => {
+      setPageSize(size)
+      setPage(1)
+    },
+  }
+}
 
 type PaginationProps = {
   page: number

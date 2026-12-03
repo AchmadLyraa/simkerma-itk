@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma'
 import { requireScope, scopedOrganizationalUnitIds } from '@/lib/rbac'
 import { writeAuditLog } from '@/lib/audit'
 import { safe } from '@/lib/error-message'
+import { resolvePage, type PaginationInput } from '@/lib/pagination'
 
 type UnitType = 'INSTITUTION' | 'FACULTY' | 'DEPARTMENT' | 'STUDY_PROGRAM'
 
@@ -39,6 +40,7 @@ export async function getScopedOrganizationalUnits() {
   return prisma.organizationalUnit.findMany({ where: ids ? { id: { in: ids } } : undefined, orderBy: { name: 'asc' } })
 }
 
+// Daftar LENGKAP untuk opsi dropdown (parent, scope pengguna). Tabel memakai getOrganizationalUnitsPage.
 export async function getOrganizationalUnits() {
   await requireAdmin()
   return prisma.organizationalUnit.findMany({
@@ -48,6 +50,22 @@ export async function getOrganizationalUnits() {
     },
     orderBy: { name: 'asc' },
   })
+}
+
+export async function getOrganizationalUnitsPage(pagination: PaginationInput = {}) {
+  await requireAdmin()
+  const total = await prisma.organizationalUnit.count()
+  const { page, pageSize, skip, take } = resolvePage(pagination, total)
+  const rows = await prisma.organizationalUnit.findMany({
+    include: {
+      parent: true,
+      _count: { select: { children: true, userScopes: true, cooperations: true, partners: true } },
+    },
+    orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    skip,
+    take,
+  })
+  return { rows, total, page, pageSize }
 }
 
 export async function createOrganizationalUnit(input: { name: string; type: UnitType; parentId?: string }) {

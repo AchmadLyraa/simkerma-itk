@@ -7,6 +7,7 @@ import {
   ModulePage,
 } from '@/components/module-page'
 import { Button } from '@/components/ui/button'
+import { Pagination, usePagination } from '@/components/pagination'
 import {
   addParticipant,
   getActivityInfo,
@@ -27,22 +28,30 @@ export default function ParticipantsPage({ params }: { params: Promise<{ id: str
   const [removing, setRemoving] = useState<any>(null)
   const canCreate = canInputRole(role)
   const [info, setInfo] = useState<Awaited<ReturnType<typeof getActivityInfo>> | null>(null)
+  const [total, setTotal] = useState(0)
+  const { page, pageSize, setPage, changePageSize } = usePagination()
 
   const load = (activityId: string) =>
-    getActivityParticipants(activityId)
+    getActivityParticipants(activityId, { page, pageSize })
       .then((data) => {
-        setRows(data)
+        setRows(data.rows)
+        setTotal(data.total)
+        if (data.page !== page) setPage(data.page)
         setError(null)
       })
       .catch((e) => {
         setRows([])
+        setTotal(0)
         setError(errorMessage(e))
       })
 
   useEffect(() => {
+    if (id) load(id)
+  }, [id, page, pageSize])
+
+  useEffect(() => {
     params.then(({ id }) => {
       setId(id)
-      load(id)
       getActivityInfo(id)
         .then(setInfo)
         .catch(() => setInfo(null))
@@ -130,6 +139,15 @@ export default function ParticipantsPage({ params }: { params: Promise<{ id: str
           />
         ) : (
           !error && <EmptyState text="Belum ada peserta kegiatan." />
+        )}
+        {total > 0 && (
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onPageChange={setPage}
+            onPageSizeChange={changePageSize}
+          />
         )}
       </ModulePage>
       {removing && (

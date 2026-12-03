@@ -10,6 +10,7 @@ import {
 } from '@/components/module-page'
 import { Button } from '@/components/ui/button'
 import { DocumentLink } from '@/components/document-link'
+import { Pagination, usePagination } from '@/components/pagination'
 import { ExpiryBadge } from '@/components/expiry-badge'
 import { ValidationBadge } from '@/components/validation-badge'
 import {
@@ -111,11 +112,17 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
   const [error, setError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<any>(null)
   const [editing, setEditing] = useState<any>(null)
+  const [options, setOptions] = useState<any[]>([])
+  const [total, setTotal] = useState(0)
+  const { page, pageSize, setPage, changePageSize } = usePagination()
 
   const load = (cooperationId: string) =>
-    listCooperationDocuments(cooperationId)
+    listCooperationDocuments(cooperationId, { page, pageSize })
       .then((data) => {
         setRows(data.documents)
+        setOptions(data.options)
+        setTotal(data.total)
+        if (data.page !== page) setPage(data.page)
         setCanEdit(data.canEdit)
         setOwns(data.ownsCooperation)
         setInfo(data.cooperation)
@@ -123,6 +130,8 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
       })
       .catch((e) => {
         setRows([])
+        setOptions([])
+        setTotal(0)
         setCanEdit(false)
         setError(errorMessage(e))
       })
@@ -133,11 +142,12 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
   }
 
   useEffect(() => {
-    params.then(({ id }) => {
-      setId(id)
-      load(id)
-    })
+    params.then(({ id }) => setId(id))
   }, [params])
+
+  useEffect(() => {
+    if (id) load(id)
+  }, [id, page, pageSize])
 
   return (
     <>
@@ -152,7 +162,7 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
         backLabel="Detail kerja sama"
         actionLabel="Tambah dokumen"
         error={error}
-        fields={canEdit ? buildFields(rows, owns) : undefined}
+        fields={canEdit ? buildFields(options, owns) : undefined}
         onSubmit={
           canEdit
             ? async (data, files) => {
@@ -267,6 +277,15 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
           />
         ) : (
           !error && <EmptyState text="Belum ada dokumen untuk kerja sama ini." />
+        )}
+        {total > 0 && (
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onPageChange={setPage}
+            onPageSizeChange={changePageSize}
+          />
         )}
       </ModulePage>
 

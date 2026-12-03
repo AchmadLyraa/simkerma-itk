@@ -12,6 +12,7 @@ import { writeAuditLog } from '@/lib/audit'
 import { safe } from '@/lib/error-message'
 import { deleteObject } from '@/lib/s3'
 import { checkParentDocument } from '@/lib/documents'
+import { resolvePage, type PaginationInput } from '@/lib/pagination'
 
 // Pemilik unit boleh ubah/hapus selama belum tervalidasi. LPPM dan Super Admin boleh semuanya.
 function canModify(role: string, ownerInScope: boolean, status: string) {
@@ -29,7 +30,10 @@ function assertCanModify(role: string, ownerInScope: boolean, status: string) {
 }
 
 // Baca terbuka: cukup login. canEdit untuk tombol Tambah, canModify per dokumen untuk Ubah/Hapus.
-export async function listCooperationDocuments(cooperationId: string) {
+export async function listCooperationDocuments(
+  cooperationId: string,
+  pagination: PaginationInput = {},
+) {
   const scope = await requireScope()
   const role = String(scope.role)
   const cooperation = await prisma.cooperation.findUnique({
@@ -45,17 +49,29 @@ export async function listCooperationDocuments(cooperationId: string) {
   const ids = await scopedOrganizationalUnitIds(scope)
   const ownsCooperation = ids === undefined || ids.includes(cooperation.organizationalUnitId)
   const canEdit = canInputCooperation(role)
-  const rows = await prisma.cooperationDocument.findMany({
-    where: { cooperationId },
-    orderBy: { createdAt: 'desc' },
-    include: {
-      ownerUnit: { select: { name: true } },
-      uploadedBy: { select: { name: true } },
-      validatedBy: { select: { name: true } },
-      parent: { select: { title: true, documentType: true } },
-      renews: { select: { title: true, documentType: true } },
-    },
-  })
+  const total = await prisma.cooperationDocument.count({ where: { cooperationId } })
+  const { page, pageSize, skip, take } = resolvePage(pagination, total)
+  const [rows, options] = await Promise.all([
+    prisma.cooperationDocument.findMany({
+      where: { cooperationId },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      skip,
+      take,
+      include: {
+        ownerUnit: { select: { name: true } },
+        uploadedBy: { select: { name: true } },
+        validatedBy: { select: { name: true } },
+        parent: { select: { title: true, documentType: true } },
+        renews: { select: { title: true, documentType: true } },
+      },
+    }),
+    // Opsi induk dan perpanjangan di form butuh SEMUA dokumen kerja sama ini, bukan satu halaman.
+    prisma.cooperationDocument.findMany({
+      where: { cooperationId },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, documentType: true, title: true, supersededAt: true },
+    }),
+  ])
   return {
     canEdit,
     ownsCooperation,
@@ -73,10 +89,17 @@ export async function listCooperationDocuments(cooperationId: string) {
         canModify: canModify(role, ownerInScope, d.validationStatus),
       }
     }),
+    options,
+    total,
+    page,
+    pageSize,
   }
 }
 
-export async function listActivityDocuments(activityId: string) {
+export async function listActivityDocuments(
+  activityId: string,
+  pagination: PaginationInput = {},
+) {
   const scope = await requireScope()
   const activity = await prisma.cooperationActivity.findUnique({
     where: { id: activityId },
@@ -87,9 +110,13 @@ export async function listActivityDocuments(activityId: string) {
   const canEdit =
     canInputCooperation(String(scope.role)) &&
     (ids === undefined || ids.includes(activity.organizationalUnitId))
+  const total = await prisma.activityDocument.count({ where: { activityId } })
+  const { page, pageSize, skip, take } = resolvePage(pagination, total)
   const documents = await prisma.activityDocument.findMany({
     where: { activityId },
-    orderBy: { createdAt: 'desc' },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    skip,
+    take,
     include: {
       uploadedBy: { select: { name: true } },
       validatedBy: { select: { name: true } },
@@ -100,6 +127,9 @@ export async function listActivityDocuments(activityId: string) {
     activityName: activity.activityName,
     cooperationId: activity.cooperationId,
     documents,
+    total,
+    page,
+    pageSize,
   }
 }
 
