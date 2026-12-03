@@ -154,6 +154,26 @@ async function checkRenewal(input: {
   if (old.supersededAt) throw new Error('Dokumen tersebut sudah diperpanjang')
 }
 
+// Fakultas tempat sebuah unit berada (unit itu sendiri jika FACULTY). Kerja sama milik Institut
+// tidak punya fakultas dan dianggap payung bagi semua fakultas.
+async function inSameFaculty(writerUnitId: string, ownerUnitId: string) {
+  const units = await prisma.organizationalUnit.findMany({
+    select: { id: true, parentId: true, type: true },
+  })
+  const byId = new Map(units.map((u) => [u.id, u]))
+  const facultyOf = (unitId: string) => {
+    let cursor = byId.get(unitId)
+    for (let step = 0; cursor && step < 10; step++) {
+      if (cursor.type === 'FACULTY') return cursor.id
+      cursor = cursor.parentId ? byId.get(cursor.parentId) : undefined
+    }
+    return null
+  }
+  const ownerFaculty = facultyOf(ownerUnitId)
+  if (!ownerFaculty) return true
+  return facultyOf(writerUnitId) === ownerFaculty
+}
+
 export async function saveCooperationDocument(scope: Scope, formData: FormData) {
   if (!canInputCooperation(String(scope.role))) throw new Error('FORBIDDEN')
   const cooperationId = text(formData, 'cooperationId')
@@ -191,6 +211,11 @@ export async function saveCooperationDocument(scope: Scope, formData: FormData) 
 
   const parentDocumentId = text(formData, 'parentDocumentId') || undefined
   if (!ownsCooperation) {
+    if (!(await inSameFaculty(ownerUnitId, cooperation.organizationalUnitId))) {
+      throw new Error(
+        'Kerja sama ini milik fakultas lain. Anda hanya dapat menambah dokumen pada kerja sama di fakultas Anda.',
+      )
+    }
     if (documentType === 'MOU') {
       throw new Error('Unit lain hanya dapat menambah PKS atau IA pada kerja sama ini.')
     }
