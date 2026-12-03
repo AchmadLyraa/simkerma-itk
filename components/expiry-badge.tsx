@@ -1,5 +1,7 @@
 import { expiryBadgeClass, expiryLabel, getExpiryStatus } from '@/lib/document-status'
 
+const base = 'inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ring-1'
+
 export function ExpiryBadge({
   endDate,
   superseded,
@@ -11,25 +13,11 @@ export function ExpiryBadge({
   validated?: boolean
 }) {
   if (superseded) {
-    return (
-      <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-500 ring-1 ring-slate-200">
-        Diperpanjang
-      </span>
-    )
+    return <span className={`${base} bg-muted text-muted-foreground ring-border`}>Diperpanjang</span>
   }
   if (validated === false) {
-    return (
-      <span className="inline-flex rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-500 ring-1 ring-slate-200">
-        Belum dipantau
-      </span>
-    )
+    return <span className={`${base} bg-muted text-muted-foreground ring-border`}>Belum dipantau</span>
   }
   const status = getExpiryStatus(endDate)
-  return (
-    <span
-      className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${expiryBadgeClass[status]}`}
-    >
-      {expiryLabel[status]}
-    </span>
-  )
+  return <span className={`${base} ${expiryBadgeClass[status]}`}>{expiryLabel[status]}</span>
 }

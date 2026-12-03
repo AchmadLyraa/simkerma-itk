@@ -2,6 +2,7 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { ActionModal, DataTable, EmptyState, ModulePage, type FormField } from '@/components/module-page'
+import { Button, buttonVariants } from '@/components/ui/button'
 import { createActivity, getActivitiesByCooperation, updateActivity } from '@/app/actions/activities'
 import { getScopedOrganizationalUnits } from '@/app/actions/organizational-units'
 import { errorMessage } from '@/lib/error-message'
@@ -9,9 +10,23 @@ import { getCurrentUser } from '@/app/actions/auth'
 import { canInputRole } from '@/lib/roles'
 
 type ActivityStatus = 'ONGOING' | 'COMPLETED' | 'CANCELLED'
-const statusLabel: Record<string, string> = { ONGOING: 'Berjalan', COMPLETED: 'Selesai', CANCELLED: 'Dibatalkan' }
-const formatDate = (value?: Date | string | null) => (value ? new Date(value).toLocaleDateString('id-ID') : '-')
-const toInputDate = (value?: Date | string | null) => (value ? new Date(value).toISOString().slice(0, 10) : '')
+
+const statusLabel: Record<string, string> = {
+  ONGOING: 'Berjalan',
+  COMPLETED: 'Selesai',
+  CANCELLED: 'Dibatalkan',
+}
+
+const statusClass: Record<string, string> = {
+  ONGOING: 'bg-blue-50 text-blue-700 ring-blue-200',
+  COMPLETED: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+  CANCELLED: 'bg-muted text-muted-foreground ring-border',
+}
+
+const formatDate = (value?: Date | string | null) =>
+  value ? new Date(value).toLocaleDateString('id-ID') : '-'
+const toInputDate = (value?: Date | string | null) =>
+  value ? new Date(value).toISOString().slice(0, 10) : ''
 
 export default function CooperationActivitiesPage({ params }: { params: Promise<{ id: string }> }) {
   const [rows, setRows] = useState<any[]>([])
@@ -24,13 +39,25 @@ export default function CooperationActivitiesPage({ params }: { params: Promise<
 
   const load = (cooperationId: string) =>
     getActivitiesByCooperation(cooperationId)
-      .then((data) => { setRows(data); setError(null) })
-      .catch((e) => { setRows([]); setError(errorMessage(e)) })
+      .then((data) => {
+        setRows(data)
+        setError(null)
+      })
+      .catch((e) => {
+        setRows([])
+        setError(errorMessage(e))
+      })
 
-  const done = async (result: unknown) => { await load(id); return result }
+  const done = async (result: unknown) => {
+    await load(id)
+    return result
+  }
 
   useEffect(() => {
-    params.then(({ id }) => { setId(id); load(id) })
+    params.then(({ id }) => {
+      setId(id)
+      load(id)
+    })
     getCurrentUser()
       .then((user) => setRole(user ? String(user.role) : null))
       .catch(() => setRole(null))
@@ -47,12 +74,22 @@ export default function CooperationActivitiesPage({ params }: { params: Promise<
   const createFields: FormField[] = [
     baseFields[0],
     baseFields[1],
-    { name: 'organizationalUnitId', label: 'Unit organisasi', options: units.map((x) => ({ label: `${x.name} (${x.type})`, value: x.id })), required: true },
+    {
+      name: 'organizationalUnitId',
+      label: 'Unit organisasi',
+      options: units.map((x) => ({ label: `${x.name} (${x.type})`, value: x.id })),
+      required: true,
+    },
     ...baseFields.slice(2),
   ]
   const editFields: FormField[] = [
     ...baseFields,
-    { name: 'status', label: 'Status', options: Object.entries(statusLabel).map(([value, label]) => ({ value, label })), required: true },
+    {
+      name: 'status',
+      label: 'Status',
+      options: Object.entries(statusLabel).map(([value, label]) => ({ value, label })),
+      required: true,
+    },
   ]
 
   return (
@@ -60,50 +97,79 @@ export default function CooperationActivitiesPage({ params }: { params: Promise<
       <ModulePage
         title="Kegiatan kerja sama"
         description="Catat realisasi kegiatan dari kerja sama terpilih."
+        backHref={id ? `/cooperations/${id}` : '/cooperations'}
+        backLabel="Detail kerja sama"
         error={error}
         fields={canCreate ? createFields : undefined}
         onSubmit={
           canCreate
             ? async (data) =>
-                done(await createActivity({
-                  cooperationId: id,
-                  activityType: data.activityType,
-                  activityName: data.activityName,
-                  organizationalUnitId: data.organizationalUnitId,
-                  startDate: data.startDate ? new Date(data.startDate) : undefined,
-                  endDate: data.endDate ? new Date(data.endDate) : undefined,
-                  description: data.description || undefined,
-                }))
+                done(
+                  await createActivity({
+                    cooperationId: id,
+                    activityType: data.activityType,
+                    activityName: data.activityName,
+                    organizationalUnitId: data.organizationalUnitId,
+                    startDate: data.startDate ? new Date(data.startDate) : undefined,
+                    endDate: data.endDate ? new Date(data.endDate) : undefined,
+                    description: data.description || undefined,
+                  }),
+                )
             : undefined
         }
       >
-        <Link href={`/cooperations/${id}`} className="mb-4 inline-block text-sm font-semibold text-[#087f72]">← Kembali ke detail kerja sama</Link>
         {rows.length > 0 ? (
           <DataTable
             columns={['Kegiatan', 'Unit pelaksana', 'Periode', 'Peserta', 'Dokumen', 'Status', 'Aksi']}
             rows={rows.map((row) => ({
               Kegiatan: (
-                <div>
-                  <p className="font-semibold">{row.activityName}</p>
-                  <p className="text-xs text-slate-500">{row.activityType}</p>
+                <div className="min-w-48">
+                  <p className="font-medium text-foreground">{row.activityName}</p>
+                  <p className="text-xs text-muted-foreground">{row.activityType}</p>
                   {row.description && (
-                    <p className="mt-1 max-w-xs text-xs text-slate-500">{row.description}</p>
+                    <p className="mt-1 max-w-xs text-xs text-muted-foreground">{row.description}</p>
                   )}
                 </div>
               ),
               'Unit pelaksana': row.organizationalUnit?.name ?? '-',
-              Periode: `${formatDate(row.startDate)} – ${formatDate(row.endDate)}`,
+              Periode: (
+                <span className="whitespace-nowrap">
+                  {formatDate(row.startDate)} – {formatDate(row.endDate)}
+                </span>
+              ),
               Peserta: row.participants?.length ?? 0,
               Dokumen: row.documents?.length ?? 0,
-              Status: statusLabel[row.status] ?? row.status,
-              Aksi: (
-                <span className="flex gap-3">
-                  <Link className="font-semibold text-[#087f72]" href={`/activities/${row.id}/participants`}>Peserta</Link>
-                  <Link className="font-semibold text-[#087f72]" href={`/activities/${row.id}/documents`}>Dokumen</Link>
-                  {row.canEdit && (
-                    <button className="font-semibold text-[#087f72]" onClick={() => setEditing(row)}>Ubah</button>
-                  )}
+              Status: (
+                <span
+                  className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${statusClass[row.status] ?? 'bg-muted text-muted-foreground ring-border'}`}
+                >
+                  {statusLabel[row.status] ?? row.status}
                 </span>
+              ),
+              Aksi: (
+                <div className="flex flex-wrap gap-2">
+                  <Link
+                    className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                    href={`/activities/${row.id}/participants`}
+                  >
+                    Peserta
+                  </Link>
+                  <Link
+                    className={buttonVariants({ variant: 'outline', size: 'sm' })}
+                    href={`/activities/${row.id}/documents`}
+                  >
+                    Dokumen
+                  </Link>
+                  {row.canEdit && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setEditing(row)}
+                    >
+                      Ubah
+                    </Button>
+                  )}
+                </div>
               ),
             }))}
           />
@@ -124,14 +190,16 @@ export default function CooperationActivitiesPage({ params }: { params: Promise<
             status: editing.status,
           }}
           onSubmit={async (d) =>
-            done(await updateActivity(editing.id, {
-              activityType: d.activityType,
-              activityName: d.activityName,
-              startDate: d.startDate ? new Date(d.startDate) : undefined,
-              endDate: d.endDate ? new Date(d.endDate) : undefined,
-              description: d.description,
-              status: d.status as ActivityStatus,
-            }))
+            done(
+              await updateActivity(editing.id, {
+                activityType: d.activityType,
+                activityName: d.activityName,
+                startDate: d.startDate ? new Date(d.startDate) : undefined,
+                endDate: d.endDate ? new Date(d.endDate) : undefined,
+                description: d.description,
+                status: d.status as ActivityStatus,
+              }),
+            )
           }
           onClose={() => setEditing(null)}
         />

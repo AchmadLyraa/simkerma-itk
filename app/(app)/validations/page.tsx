@@ -1,7 +1,9 @@
 'use client'
 import Link from 'next/link'
-import { useEffect, useState } from 'react'
+import { ReactNode, useEffect, useState } from 'react'
+import { Check, X } from 'lucide-react'
 import { ActionModal, DataTable, EmptyState, ModulePage } from '@/components/module-page'
+import { Button } from '@/components/ui/button'
 import { DocumentLink } from '@/components/document-link'
 import { ExpiryBadge } from '@/components/expiry-badge'
 import { ValidationBadge } from '@/components/validation-badge'
@@ -23,6 +25,30 @@ type Target = {
 
 const formatDate = (value?: Date | string | null) =>
   value ? new Date(value).toLocaleDateString('id-ID') : '-'
+
+function Section({
+  title,
+  count,
+  children,
+}: {
+  title: string
+  count?: number
+  children: ReactNode
+}) {
+  return (
+    <section className="mt-8 first:mt-0">
+      <div className="mb-3 flex items-center gap-2">
+        <h2 className="text-base font-semibold text-foreground">{title}</h2>
+        {count !== undefined && (
+          <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+            {count}
+          </span>
+        )}
+      </div>
+      {children}
+    </section>
+  )
+}
 
 export default function ValidationsPage() {
   const [queue, setQueue] = useState<Queue | null>(null)
@@ -50,20 +76,24 @@ export default function ValidationsPage() {
   }
 
   const actions = (kind: Target['kind'], id: string, title: string) => (
-    <span className="flex gap-3">
-      <button
-        className="font-semibold text-[#087f72]"
+    <div className="flex gap-2">
+      <Button
+        size="sm"
         onClick={() => setTarget({ kind, id, title, decision: 'TERVALIDASI' })}
       >
+        <Check />
         Validasi
-      </button>
-      <button
-        className="font-semibold text-red-600"
+      </Button>
+      <Button
+        size="sm"
+        variant="outline"
+        className="border-destructive/30 text-destructive hover:bg-destructive/10"
         onClick={() => setTarget({ kind, id, title, decision: 'DITOLAK' })}
       >
+        <X />
         Tolak
-      </button>
-    </span>
+      </Button>
+    </div>
   )
 
   const coopCount = queue?.cooperationDocuments.length ?? 0
@@ -76,129 +106,149 @@ export default function ValidationsPage() {
         description="Antrean dokumen kerja sama dan laporan kegiatan yang menunggu validasi LPPM."
         error={error}
       >
-        {!queue && !error && <p className="text-sm text-slate-500">Memuat...</p>}
+        {!queue && !error && <p className="text-sm text-muted-foreground">Memuat...</p>}
         {queue && (
           <>
-            <h2 className="mb-3 text-lg font-bold">Dokumen kerja sama ({coopCount})</h2>
-            {coopCount > 0 ? (
-              <DataTable
-                columns={['Dokumen', 'Kerja sama', 'Unit & pengunggah', 'Masa berlaku', 'Aksi']}
-                rows={queue.cooperationDocuments.map((d) => ({
-                  Dokumen: (
-                    <div>
-                      <p className="font-semibold">{d.title}</p>
-                      <p className="text-xs text-slate-500">
-                        {d.documentType}
-                        {d.documentNumber ? ` · No. ${d.documentNumber}` : ''}
-                      </p>
-                      {d.parent && (
-                        <p className="text-xs text-slate-500">
-                          Induk: {d.parent.documentType}, {d.parent.title}
+            <Section
+              title="Dokumen kerja sama"
+              count={coopCount}
+            >
+              {coopCount > 0 ? (
+                <DataTable
+                  columns={['Dokumen', 'Kerja sama', 'Unit & pengunggah', 'Masa berlaku', 'Aksi']}
+                  rows={queue.cooperationDocuments.map((d) => ({
+                    Dokumen: (
+                      <div className="min-w-48 space-y-1">
+                        <p className="font-medium text-foreground">{d.title}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {d.documentType}
+                          {d.documentNumber ? ` · No. ${d.documentNumber}` : ''}
                         </p>
-                      )}
-                      <DocumentLink id={d.id} />
-                    </div>
-                  ),
-                  'Kerja sama': (
-                    <div>
-                      <Link
-                        className="font-semibold text-[#087f72]"
-                        href={`/cooperations/${d.cooperation.id}`}
-                      >
-                        {d.cooperation.name}
-                      </Link>
-                      <p className="text-xs text-slate-500">Mitra: {d.cooperation.partner.name}</p>
-                    </div>
-                  ),
-                  'Unit & pengunggah': (
-                    <div>
-                      <p>{d.ownerUnit?.name ?? d.cooperation.organizationalUnit.name}</p>
-                      <p className="text-xs text-slate-500">
-                        oleh {d.uploadedBy.name}, {formatDate(d.createdAt)}
-                      </p>
-                    </div>
-                  ),
-                  'Masa berlaku': (
-                    <div className="space-y-1">
-                      <p className="text-xs">
-                        {formatDate(d.startDate)} – {formatDate(d.endDate)}
-                      </p>
-                      <ExpiryBadge endDate={d.endDate} />
-                    </div>
-                  ),
-                  Aksi: actions('cooperation', d.id, d.title),
-                }))}
-              />
-            ) : (
-              <EmptyState text="Tidak ada dokumen kerja sama yang menunggu validasi." />
-            )}
+                        {d.parent && (
+                          <p className="text-xs text-muted-foreground">
+                            Induk: {d.parent.documentType}, {d.parent.title}
+                          </p>
+                        )}
+                        <div className="pt-1">
+                          <DocumentLink id={d.id} />
+                        </div>
+                      </div>
+                    ),
+                    'Kerja sama': (
+                      <div className="min-w-40">
+                        <Link
+                          className="font-medium text-primary hover:underline"
+                          href={`/cooperations/${d.cooperation.id}`}
+                        >
+                          {d.cooperation.name}
+                        </Link>
+                        <p className="text-xs text-muted-foreground">
+                          Mitra: {d.cooperation.partner.name}
+                        </p>
+                      </div>
+                    ),
+                    'Unit & pengunggah': (
+                      <div className="min-w-40">
+                        <p>{d.ownerUnit?.name ?? d.cooperation.organizationalUnit.name}</p>
+                        <p className="text-xs text-muted-foreground">
+                          oleh {d.uploadedBy.name}, {formatDate(d.createdAt)}
+                        </p>
+                      </div>
+                    ),
+                    'Masa berlaku': (
+                      <div className="space-y-1">
+                        <p className="whitespace-nowrap text-xs">
+                          {formatDate(d.startDate)} – {formatDate(d.endDate)}
+                        </p>
+                        <ExpiryBadge endDate={d.endDate} />
+                      </div>
+                    ),
+                    Aksi: actions('cooperation', d.id, d.title),
+                  }))}
+                />
+              ) : (
+                <EmptyState text="Tidak ada dokumen kerja sama yang menunggu validasi." />
+              )}
+            </Section>
 
-            <h2 className="mb-3 mt-8 text-lg font-bold">Laporan kegiatan ({activityCount})</h2>
-            {activityCount > 0 ? (
-              <DataTable
-                columns={['Dokumen', 'Kegiatan', 'Kerja sama', 'Pengunggah', 'Aksi']}
-                rows={queue.activityDocuments.map((d) => ({
-                  Dokumen: (
-                    <div>
-                      <p className="font-semibold">{d.title}</p>
-                      <p className="text-xs text-slate-500">{d.documentType ?? '-'}</p>
-                      <DocumentLink id={d.id} />
-                    </div>
-                  ),
-                  Kegiatan: (
-                    <div>
-                      <p>{d.activity.activityName}</p>
-                      <p className="text-xs text-slate-500">
-                        Unit: {d.activity.organizationalUnit.name}
-                      </p>
-                    </div>
-                  ),
-                  'Kerja sama': (
-                    <div>
-                      <Link
-                        className="font-semibold text-[#087f72]"
-                        href={`/cooperations/${d.activity.cooperation.id}`}
-                      >
-                        {d.activity.cooperation.name}
-                      </Link>
-                      <p className="text-xs text-slate-500">
-                        Mitra: {d.activity.cooperation.partner.name}
-                      </p>
-                    </div>
-                  ),
-                  Pengunggah: (
-                    <div>
-                      <p>{d.uploadedBy.name}</p>
-                      <p className="text-xs text-slate-500">{formatDate(d.createdAt)}</p>
-                    </div>
-                  ),
-                  Aksi: actions('activity', d.id, d.title),
-                }))}
-              />
-            ) : (
-              <EmptyState text="Tidak ada laporan kegiatan yang menunggu validasi." />
-            )}
+            <Section
+              title="Laporan kegiatan"
+              count={activityCount}
+            >
+              {activityCount > 0 ? (
+                <DataTable
+                  columns={['Dokumen', 'Kegiatan', 'Kerja sama', 'Pengunggah', 'Aksi']}
+                  rows={queue.activityDocuments.map((d) => ({
+                    Dokumen: (
+                      <div className="min-w-48 space-y-1">
+                        <p className="font-medium text-foreground">{d.title}</p>
+                        <p className="text-xs text-muted-foreground">{d.documentType ?? '-'}</p>
+                        <div className="pt-1">
+                          <DocumentLink id={d.id} />
+                        </div>
+                      </div>
+                    ),
+                    Kegiatan: (
+                      <div className="min-w-40">
+                        <p>{d.activity.activityName}</p>
+                        <p className="text-xs text-muted-foreground">
+                          Unit: {d.activity.organizationalUnit.name}
+                        </p>
+                      </div>
+                    ),
+                    'Kerja sama': (
+                      <div className="min-w-40">
+                        <Link
+                          className="font-medium text-primary hover:underline"
+                          href={`/cooperations/${d.activity.cooperation.id}`}
+                        >
+                          {d.activity.cooperation.name}
+                        </Link>
+                        <p className="text-xs text-muted-foreground">
+                          Mitra: {d.activity.cooperation.partner.name}
+                        </p>
+                      </div>
+                    ),
+                    Pengunggah: (
+                      <div>
+                        <p>{d.uploadedBy.name}</p>
+                        <p className="text-xs text-muted-foreground">{formatDate(d.createdAt)}</p>
+                      </div>
+                    ),
+                    Aksi: actions('activity', d.id, d.title),
+                  }))}
+                />
+              ) : (
+                <EmptyState text="Tidak ada laporan kegiatan yang menunggu validasi." />
+              )}
+            </Section>
 
-            <h2 className="mb-3 mt-8 text-lg font-bold">Riwayat keputusan terakhir</h2>
-            {queue.history.length > 0 ? (
-              <DataTable
-                columns={['Dokumen', 'Jenis', 'Keputusan']}
-                rows={queue.history.map((h) => ({
-                  Dokumen: (
-                    <div>
-                      <p className="font-semibold">{h.title}</p>
-                      <p className="text-xs text-slate-500">{h.context}</p>
-                    </div>
-                  ),
-                  Jenis: h.kind,
-                  Keputusan: (
-                    <ValidationBadge status={h.status} note={h.note} by={h.by} at={h.at} />
-                  ),
-                }))}
-              />
-            ) : (
-              <EmptyState text="Belum ada keputusan validasi." />
-            )}
+            <Section title="Riwayat keputusan terakhir">
+              {queue.history.length > 0 ? (
+                <DataTable
+                  columns={['Dokumen', 'Jenis', 'Keputusan']}
+                  rows={queue.history.map((h) => ({
+                    Dokumen: (
+                      <div className="min-w-48">
+                        <p className="font-medium text-foreground">{h.title}</p>
+                        <p className="text-xs text-muted-foreground">{h.context}</p>
+                      </div>
+                    ),
+                    Jenis: h.kind,
+                    Keputusan: (
+                      <ValidationBadge
+                        status={h.status}
+                        note={h.note}
+                        by={h.by}
+                        at={h.at}
+                      />
+                    ),
+                  }))}
+                />
+              ) : (
+                <EmptyState text="Belum ada keputusan validasi." />
+              )}
+            </Section>
           </>
         )}
       </ModulePage>
@@ -211,20 +261,18 @@ export default function ValidationsPage() {
               : `Tolak dokumen "${target.title}"?`
           }
           submitLabel={target.decision === 'TERVALIDASI' ? 'Validasi' : 'Tolak'}
+          destructive={target.decision === 'DITOLAK'}
           fields={[
             {
               name: 'note',
-              label:
-                target.decision === 'DITOLAK' ? 'Alasan penolakan' : 'Catatan (opsional)',
+              label: target.decision === 'DITOLAK' ? 'Alasan penolakan' : 'Catatan (opsional)',
               type: 'textarea',
               required: target.decision === 'DITOLAK',
             },
           ]}
           onSubmit={async (d) => {
             const run =
-              target.kind === 'cooperation'
-                ? validateCooperationDocument
-                : validateActivityDocument
+              target.kind === 'cooperation' ? validateCooperationDocument : validateActivityDocument
             return done(await run(target.id, target.decision, d.note))
           }}
           onClose={() => setTarget(null)}

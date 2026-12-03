@@ -1,6 +1,6 @@
 'use client'
-import Link from 'next/link'
 import { useEffect, useState } from 'react'
+import { Info as InfoIcon } from 'lucide-react'
 import {
   ActionModal,
   DataTable,
@@ -8,6 +8,7 @@ import {
   ModulePage,
   type FormField,
 } from '@/components/module-page'
+import { Button } from '@/components/ui/button'
 import { DocumentLink } from '@/components/document-link'
 import { ExpiryBadge } from '@/components/expiry-badge'
 import { ValidationBadge } from '@/components/validation-badge'
@@ -89,6 +90,18 @@ function buildFields(docs: any[], ownsCooperation: boolean): FormField[] {
   ]
 }
 
+function Notice({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="mb-4 flex items-start gap-2 rounded-lg border bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
+      <InfoIcon
+        size={16}
+        className="mt-0.5 shrink-0"
+      />
+      <span>{children}</span>
+    </p>
+  )
+}
+
 export default function DocumentsPage({ params }: { params: Promise<{ id: string }> }) {
   const [rows, setRows] = useState<any[]>([])
   const [id, setId] = useState('')
@@ -135,6 +148,8 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
             ? `${info.name} · mitra ${info.partnerName} · milik ${info.unitName}`
             : 'Dokumen final kerja sama: simpan sebagai link atau unggah file.'
         }
+        backHref={id ? `/cooperations/${id}` : '/cooperations'}
+        backLabel="Detail kerja sama"
         actionLabel="Tambah dokumen"
         error={error}
         fields={canEdit ? buildFields(rows, owns) : undefined}
@@ -165,38 +180,28 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
             : undefined
         }
       >
-        <Link
-          href={`/cooperations/${id}`}
-          className="mb-4 inline-block text-sm font-semibold text-[#087f72]"
-        >
-          ← Kembali ke detail kerja sama
-        </Link>
-        {!canEdit && info && (
-          <p className="mb-4 text-xs text-slate-400">
-            Hanya lihat: role Anda tidak dapat menambah dokumen.
-          </p>
-        )}
+        {!canEdit && info && <Notice>Hanya lihat: role Anda tidak dapat menambah dokumen.</Notice>}
         {canEdit && !owns && info && (
-          <p className="mb-4 text-xs text-slate-400">
+          <Notice>
             Kerja sama milik unit lain: Anda dapat menambah PKS atau IA, dan hanya dapat mengubah
             dokumen unit Anda.
-          </p>
+          </Notice>
         )}
         {rows.length > 0 ? (
           <DataTable
             columns={['Dokumen', 'Induk', 'Masa berlaku', 'Validasi', 'Pengunggah', 'Aksi']}
             rows={rows.map((row) => ({
               Dokumen: (
-                <div>
-                  <p className="font-semibold">{row.title}</p>
-                  <p className="text-xs text-slate-500">
+                <div className="min-w-48">
+                  <p className="font-medium text-foreground">{row.title}</p>
+                  <p className="text-xs text-muted-foreground">
                     {row.documentType}
                     {row.documentNumber ? ` · No. ${row.documentNumber}` : ''}
                     {` · ${row.documentSource === 'UPLOAD' ? 'File' : 'Link'}`}
                   </p>
-                  <p className="text-xs text-slate-500">Unit: {row.ownerUnitName}</p>
+                  <p className="text-xs text-muted-foreground">Unit: {row.ownerUnitName}</p>
                   {row.renews && (
-                    <p className="text-xs text-slate-500">
+                    <p className="text-xs text-muted-foreground">
                       Memperpanjang: {row.renews.documentType}, {row.renews.title}
                     </p>
                   )}
@@ -205,11 +210,13 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
               Induk: row.parent ? `${row.parent.documentType}: ${row.parent.title}` : '-',
               'Masa berlaku': (
                 <div className="space-y-1">
-                  <p className="text-xs">
+                  <p className="whitespace-nowrap text-xs">
                     {formatDate(row.startDate)} – {formatDate(row.endDate)}
                   </p>
                   {row.issueDate && (
-                    <p className="text-xs text-slate-500">Terbit {formatDate(row.issueDate)}</p>
+                    <p className="text-xs text-muted-foreground">
+                      Terbit {formatDate(row.issueDate)}
+                    </p>
                   )}
                   <ExpiryBadge
                     endDate={row.endDate}
@@ -229,29 +236,32 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
               Pengunggah: (
                 <div>
                   <p>{row.uploadedBy?.name ?? '-'}</p>
-                  <p className="text-xs text-slate-500">{formatDate(row.createdAt)}</p>
+                  <p className="text-xs text-muted-foreground">{formatDate(row.createdAt)}</p>
                 </div>
               ),
               Aksi: (
-                <span className="flex gap-3">
+                <div className="flex flex-wrap gap-2">
                   <DocumentLink id={row.id} />
                   {row.canModify && (
                     <>
-                      <button
+                      <Button
+                        variant="outline"
+                        size="sm"
                         onClick={() => setEditing(row)}
-                        className="font-semibold text-[#087f72]"
                       >
                         Ubah
-                      </button>
-                      <button
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        className="border-destructive/30 text-destructive hover:bg-destructive/10"
                         onClick={() => setDeleting(row)}
-                        className="font-semibold text-red-600"
                       >
                         Hapus
-                      </button>
+                      </Button>
                     </>
                   )}
-                </span>
+                </div>
               ),
             }))}
           />
@@ -302,7 +312,9 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
       {deleting && (
         <ActionModal
           title={`Hapus dokumen "${deleting.title}"?`}
+          description="Dokumen akan dihapus permanen. Tindakan ini tidak dapat dibatalkan."
           submitLabel="Hapus"
+          destructive
           onSubmit={async () => done(await deleteCooperationDocument(deleting.id))}
           onClose={() => setDeleting(null)}
         />

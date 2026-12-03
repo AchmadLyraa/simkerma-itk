@@ -19,19 +19,19 @@ export function ValidationBadge({
   return (
     <div>
       <span
-        className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ${validationBadgeClass[key]}`}
+        className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${validationBadgeClass[key]}`}
       >
         {validationLabel[key]}
       </span>
       {by && status !== 'MENUNGGU_VALIDASI' && (
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-1 text-xs text-muted-foreground">
           oleh {by}
           {at ? `, ${new Date(at).toLocaleDateString('id-ID')}` : ''}
         </p>
       )}
       {note && (
         <p
-          className={`mt-1 max-w-xs text-xs ${status === 'DITOLAK' ? 'text-red-600' : 'text-slate-500'}`}
+          className={`mt-1 max-w-xs text-xs ${status === 'DITOLAK' ? 'text-destructive' : 'text-muted-foreground'}`}
         >
           {note}
         </p>
