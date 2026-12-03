@@ -17,6 +17,8 @@ import { getPartners } from '@/app/actions/partners'
 import { getScopedOrganizationalUnits } from '@/app/actions/organizational-units'
 import { errorMessage } from '@/lib/error-message'
 import { canInputRole } from '@/lib/roles'
+import { DEFAULT_PAGE_SIZE } from '@/lib/pagination'
+import { Pagination } from '@/components/pagination'
 import { cn } from '@/lib/utils'
 import { exportCooperationDocuments } from '@/app/actions/exports'
 import {
@@ -109,21 +111,27 @@ export default function CooperationsPage() {
   const [draft, setDraft] = useState<Filters>(EMPTY_FILTERS)
   const [applied, setApplied] = useState<Filters>(EMPTY_FILTERS)
   const [exporting, setExporting] = useState(false)
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
+  const [total, setTotal] = useState(0)
 
   const load = () =>
-    getCooperations(applied)
+    getCooperations(applied, { page, pageSize })
       .then((data) => {
-        setRows(data)
+        setRows(data.rows)
+        setTotal(data.total)
+        if (data.page !== page) setPage(data.page)
         setError(null)
       })
       .catch((e) => {
         setRows([])
+        setTotal(0)
         setError(errorMessage(e))
       })
 
   useEffect(() => {
     load()
-  }, [applied])
+  }, [applied, page, pageSize])
 
   useEffect(() => {
     getCurrentUser()
@@ -146,6 +154,7 @@ export default function CooperationsPage() {
   function applyFilters(event: FormEvent) {
     event.preventDefault()
     setApplied(draft)
+    setPage(1)
   }
 
   async function exportExcel() {
@@ -340,11 +349,12 @@ export default function CooperationsPage() {
             onClick={() => {
               setDraft(EMPTY_FILTERS)
               setApplied(EMPTY_FILTERS)
+              setPage(1)
             }}
           >
             Reset
           </Button>
-          <p className="ml-auto text-xs text-muted-foreground">{rows.length} kerja sama</p>
+          <p className="ml-auto text-xs text-muted-foreground">{total} kerja sama</p>
         </div>
       </form>
 
@@ -418,10 +428,22 @@ export default function CooperationsPage() {
       ) : (
         !error && (
           <EmptyState
-            text={filtered ? 'Tidak ada kerja sama yang cocok dengan filter.' : 'Belum ada kerja sama.'}
-          />
-        )
-      )}
-    </ModulePage>
+          text={filtered ? 'Tidak ada kerja sama yang cocok dengan filter.' : 'Belum ada kerja sama.'}
+        />
+      )
+    )}
+    {total > 0 && (
+      <Pagination
+        page={page}
+        pageSize={pageSize}
+        total={total}
+        onPageChange={setPage}
+        onPageSizeChange={(size) => {
+          setPageSize(size)
+          setPage(1)
+        }}
+      />
+    )}
+  </ModulePage>
   )
 }

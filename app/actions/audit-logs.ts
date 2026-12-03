@@ -2,15 +2,20 @@
 
 import { prisma } from '@/lib/prisma'
 import { isAdmin, requireScope } from '@/lib/rbac'
+import { resolvePage, type PaginationInput } from '@/lib/pagination'
 
 // Audit log hanya untuk Super Admin: isinya bisa memuat data peserta (NIM/NIP).
-export async function getAuditLogs() {
+export async function getAuditLogs(input: PaginationInput = {}) {
   const scope = await requireScope()
   if (!isAdmin(String(scope.role))) throw new Error('FORBIDDEN')
 
-  return prisma.auditLog.findMany({
-    orderBy: { timestamp: 'desc' },
-    take: 200,
+  const total = await prisma.auditLog.count()
+  const { page, pageSize, skip, take } = resolvePage(input, total)
+
+  const rows = await prisma.auditLog.findMany({
+    orderBy: [{ timestamp: 'desc' }, { id: 'desc' }],
+    skip,
+    take,
     select: {
       id: true,
       timestamp: true,
@@ -22,4 +27,6 @@ export async function getAuditLogs() {
       newValue: true,
     },
   })
+
+  return { rows, total, page, pageSize }
 }

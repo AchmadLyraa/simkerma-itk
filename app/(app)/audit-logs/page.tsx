@@ -1,7 +1,8 @@
 import { getAuditLogs } from '@/app/actions/audit-logs'
 import { ModulePage, DataTable, EmptyState } from '@/components/module-page'
+import { UrlPagination } from '@/components/pagination'
 
-type AuditLog = Awaited<ReturnType<typeof getAuditLogs>>[number]
+type AuditLog = Awaited<ReturnType<typeof getAuditLogs>>['rows'][number]
 
 const summaryBySuffix: Record<string, string> = {
   create: 'Data dibuat',
@@ -105,8 +106,13 @@ function logNote(log: AuditLog) {
   return typeof note === 'string' && note ? note : null
 }
 
-export default async function AuditLogsPage() {
-  const logs: AuditLog[] = await getAuditLogs()
+export default async function AuditLogsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string; pageSize?: string }>
+}) {
+  const params = await searchParams
+  const { rows: logs, total, page, pageSize } = await getAuditLogs(params)
   const rows = logs.map((log: AuditLog) => ({
     Waktu: (
       <span className="whitespace-nowrap">
@@ -141,11 +147,18 @@ export default async function AuditLogsPage() {
       title="Audit log"
       description="Histori perubahan seluruh sistem (hanya lihat)."
     >
-      {rows.length > 0 ? (
-        <DataTable
-          columns={['Waktu', 'Aktor', 'Entitas', 'Aksi', 'Ringkasan']}
-          rows={rows}
-        />
+      {total > 0 ? (
+        <>
+          <DataTable
+            columns={['Waktu', 'Aktor', 'Entitas', 'Aksi', 'Ringkasan']}
+            rows={rows}
+          />
+          <UrlPagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+          />
+        </>
       ) : (
         <EmptyState text="Belum ada histori perubahan." />
       )}

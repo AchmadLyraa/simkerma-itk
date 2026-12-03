@@ -12,6 +12,7 @@ import { writeAuditLog } from '@/lib/audit'
 import { safe } from '@/lib/error-message'
 import { deleteObject } from '@/lib/s3'
 import { buildCooperationFilters, type CooperationFilters } from '@/lib/cooperation-filters'
+import { resolvePage, type PaginationInput } from '@/lib/pagination'
 
 type Scope = Awaited<ReturnType<typeof requireScope>>
 
@@ -121,10 +122,16 @@ export async function getCooperationFilterOptions() {
   return { units }
 }
 
-export async function getCooperations(filters: CooperationFilters = {}) {
+export async function getCooperations(
+  filters: CooperationFilters = {},
+  pagination: PaginationInput = {},
+) {
   await requireScope()
   const { where } = buildCooperationFilters(filters)
-  return prisma.cooperation.findMany({
+  const total = await prisma.cooperation.count({ where })
+  const { page, pageSize, skip, take } = resolvePage(pagination, total)
+
+  const rows = await prisma.cooperation.findMany({
     where,
     include: {
       partner: true,
@@ -142,8 +149,12 @@ export async function getCooperations(filters: CooperationFilters = {}) {
       organizationalUnit: { select: { name: true } },
       createdBy: { select: { name: true } },
     },
-    orderBy: { updatedAt: 'desc' },
+    orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+    skip,
+    take,
   })
+
+  return { rows, total, page, pageSize }
 }
 
 export async function createCooperation(input: CooperationInput) {
