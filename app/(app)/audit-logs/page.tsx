@@ -108,10 +108,27 @@ function logNote(log: AuditLog) {
 export default async function AuditLogsPage() {
   const logs: AuditLog[] = await getAuditLogs()
   const rows = logs.map((log: AuditLog) => ({
-    Waktu: new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(log.timestamp),
+    Waktu: (
+      <span className="whitespace-nowrap">
+        {new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium', timeStyle: 'short' }).format(
+          log.timestamp,
+        )}
+      </span>
+    ),
     Aktor: log.user.name || log.user.email,
-    Entitas: `${entityLabel[log.entityType] ?? log.entityType} · ${objectName(log)}`,
-    Aksi: actionLabel[log.action] ?? log.action,
+    Entitas: (
+      <div className="min-w-40">
+        <p className="text-xs text-muted-foreground">
+          {entityLabel[log.entityType] ?? log.entityType}
+        </p>
+        <p className="font-medium text-foreground">{objectName(log)}</p>
+      </div>
+    ),
+    Aksi: (
+      <span className="inline-flex whitespace-nowrap rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-foreground ring-1 ring-border">
+        {actionLabel[log.action] ?? log.action}
+      </span>
+    ),
     Ringkasan: (() => {
       const base = summaryBySuffix[log.action.split('.').pop() ?? ''] ?? log.action
       const note = logNote(log)
@@ -120,8 +137,18 @@ export default async function AuditLogsPage() {
   }))
 
   return (
-    <ModulePage title="Audit log" description="Histori perubahan seluruh sistem (hanya lihat).">
-      {rows.length > 0 ? <DataTable columns={['Waktu', 'Aktor', 'Entitas', 'Aksi', 'Ringkasan']} rows={rows} /> : <EmptyState text="Belum ada histori perubahan." />}
+    <ModulePage
+      title="Audit log"
+      description="Histori perubahan seluruh sistem (hanya lihat)."
+    >
+      {rows.length > 0 ? (
+        <DataTable
+          columns={['Waktu', 'Aktor', 'Entitas', 'Aksi', 'Ringkasan']}
+          rows={rows}
+        />
+      ) : (
+        <EmptyState text="Belum ada histori perubahan." />
+      )}
     </ModulePage>
   )
 }

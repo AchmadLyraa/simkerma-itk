@@ -1,12 +1,33 @@
 'use client'
 import { useEffect, useState } from 'react'
-import { ActionModal, DataTable, EmptyState, ModulePage, type FormField } from '@/components/module-page'
-import { createOrganizationalUnit, deleteOrganizationalUnit, getOrganizationalUnits, updateOrganizationalUnit } from '@/app/actions/organizational-units'
+import { Button } from '@/components/ui/button'
+import {
+  ActionModal,
+  DataTable,
+  EmptyState,
+  ModulePage,
+  type FormField,
+} from '@/components/module-page'
+import {
+  createOrganizationalUnit,
+  deleteOrganizationalUnit,
+  getOrganizationalUnits,
+  updateOrganizationalUnit,
+} from '@/app/actions/organizational-units'
 import { errorMessage } from '@/lib/error-message'
 import { unitTypeLabel } from '@/lib/roles'
 
 type UnitType = 'INSTITUTION' | 'FACULTY' | 'DEPARTMENT' | 'STUDY_PROGRAM'
-type ModalState = { title: string; fields: FormField[]; initialValues?: Record<string, string>; submitLabel?: string; submit: (data: Record<string, string>) => Promise<unknown> }
+
+type ModalState = {
+  title: string
+  fields: FormField[]
+  initialValues?: Record<string, string>
+  submitLabel?: string
+  description?: string
+  destructive?: boolean
+  submit: (data: Record<string, string>) => Promise<unknown>
+}
 
 const types: UnitType[] = ['INSTITUTION', 'FACULTY', 'DEPARTMENT', 'STUDY_PROGRAM']
 
@@ -24,23 +45,41 @@ export default function OrganizationalUnitsPage() {
 
   const load = () =>
     getOrganizationalUnits()
-      .then((data) => { setRows(data); setError(null) })
-      .catch((e) => { setRows([]); setError(errorMessage(e)) })
+      .then((data) => {
+        setRows(data)
+        setError(null)
+      })
+      .catch((e) => {
+        setRows([])
+        setError(errorMessage(e))
+      })
 
-  const done = async (result: unknown) => { await load(); return result }
+  const done = async (result: unknown) => {
+    await load()
+    return result
+  }
 
-  useEffect(() => { load() }, [])
+  useEffect(() => {
+    load()
+  }, [])
 
   const parentOptions = (type?: string, excludeId?: string) => {
     if (!type) return [{ label: 'Pilih tipe unit dulu', value: '' }]
     const expected = parentTypeOf[type]
     if (!expected) return [{ label: 'Tanpa parent (institusi)', value: '' }]
-    return rows.filter((x) => x.type === expected && x.id !== excludeId).map((x) => ({ label: x.name, value: x.id }))
+    return rows
+      .filter((x) => x.type === expected && x.id !== excludeId)
+      .map((x) => ({ label: x.name, value: x.id }))
   }
+
   const unitFields = (excludeId?: string): FormField[] => [
     { name: 'name', label: 'Nama unit', required: true },
     { name: 'type', label: 'Tipe unit', options: types, required: true },
-    { name: 'parentId', label: 'Parent unit', getOptions: (d) => parentOptions(d.type, excludeId) },
+    {
+      name: 'parentId',
+      label: 'Parent unit',
+      getOptions: (d) => parentOptions(d.type, excludeId),
+    },
   ]
 
   return (
@@ -51,41 +90,72 @@ export default function OrganizationalUnitsPage() {
         error={error}
         fields={unitFields()}
         onSubmit={async (data) =>
-          done(await createOrganizationalUnit({ name: data.name, type: data.type as UnitType, parentId: data.parentId || undefined }))
+          done(
+            await createOrganizationalUnit({
+              name: data.name,
+              type: data.type as UnitType,
+              parentId: data.parentId || undefined,
+            }),
+          )
         }
       >
         {rows.length > 0 ? (
           <DataTable
             columns={['Nama unit', 'Tipe', 'Parent', 'Pemakaian', 'Aksi']}
             rows={rows.map((row) => ({
-              'Nama unit': row.name,
+              'Nama unit': <span className="font-medium text-foreground">{row.name}</span>,
               Tipe: unitTypeLabel[row.type] ?? row.type,
               Parent: row.parent?.name ?? '-',
-              Pemakaian: `${row._count.cooperations} kerja sama, ${row._count.partners} mitra, ${row._count.userScopes} pengguna, ${row._count.children} unit anak`,
+              Pemakaian: (
+                <span className="text-xs text-muted-foreground">
+                  {row._count.cooperations} kerja sama, {row._count.partners} mitra,{' '}
+                  {row._count.userScopes} pengguna, {row._count.children} unit anak
+                </span>
+              ),
               Aksi: (
-                <div className="flex gap-3">
-                  <button
-                    className="font-semibold text-[#087f72]"
-                    onClick={() => setModal({
-                      title: `Ubah unit: ${row.name}`,
-                      fields: unitFields(row.id),
-                      initialValues: { name: row.name, type: row.type, parentId: row.parentId ?? '' },
-                      submit: async (d) => done(await updateOrganizationalUnit(row.id, { name: d.name, type: d.type as UnitType, parentId: d.parentId || null })),
-                    })}
+                <div className="flex gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      setModal({
+                        title: `Ubah unit: ${row.name}`,
+                        fields: unitFields(row.id),
+                        initialValues: {
+                          name: row.name,
+                          type: row.type,
+                          parentId: row.parentId ?? '',
+                        },
+                        submit: async (d) =>
+                          done(
+                            await updateOrganizationalUnit(row.id, {
+                              name: d.name,
+                              type: d.type as UnitType,
+                              parentId: d.parentId || null,
+                            }),
+                          ),
+                      })
+                    }
                   >
                     Ubah
-                  </button>
-                  <button
-                    className="font-semibold text-red-600"
-                    onClick={() => setModal({
-                      title: `Hapus unit "${row.name}"?`,
-                      submitLabel: 'Hapus',
-                      fields: [],
-                      submit: async () => done(await deleteOrganizationalUnit(row.id)),
-                    })}
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="border-destructive/30 text-destructive hover:bg-destructive/10"
+                    onClick={() =>
+                      setModal({
+                        title: `Hapus unit "${row.name}"?`,
+                        description: 'Unit dihapus permanen. Tindakan ini tidak dapat dibatalkan.',
+                        submitLabel: 'Hapus',
+                        destructive: true,
+                        fields: [],
+                        submit: async () => done(await deleteOrganizationalUnit(row.id)),
+                      })
+                    }
                   >
                     Hapus
-                  </button>
+                  </Button>
                 </div>
               ),
             }))}
@@ -94,7 +164,18 @@ export default function OrganizationalUnitsPage() {
           !error && <EmptyState text="Belum ada unit organisasi." />
         )}
       </ModulePage>
-      {modal && <ActionModal title={modal.title} fields={modal.fields} initialValues={modal.initialValues} submitLabel={modal.submitLabel} onSubmit={modal.submit} onClose={() => setModal(null)} />}
+      {modal && (
+        <ActionModal
+          title={modal.title}
+          fields={modal.fields}
+          initialValues={modal.initialValues}
+          submitLabel={modal.submitLabel}
+          description={modal.description}
+          destructive={modal.destructive}
+          onSubmit={modal.submit}
+          onClose={() => setModal(null)}
+        />
+      )}
     </>
   )
 }

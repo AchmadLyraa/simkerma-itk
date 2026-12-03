@@ -1,5 +1,4 @@
 'use client'
-import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import {
   ActionModal,
@@ -8,6 +7,7 @@ import {
   ModulePage,
   type FormField,
 } from '@/components/module-page'
+import { Button } from '@/components/ui/button'
 import { DocumentLink } from '@/components/document-link'
 import {
   deleteActivityDocument,
@@ -87,6 +87,8 @@ export default function ActivityDocumentsPage({ params }: { params: Promise<{ id
             ? `Laporan dan bukti pelaksanaan: ${activityName}`
             : 'Laporan dan bukti pelaksanaan kegiatan.'
         }
+        backHref={cooperationId ? `/cooperations/${cooperationId}/activities` : '/cooperations'}
+        backLabel="Daftar kegiatan"
         actionLabel="Tambah dokumen"
         error={error}
         fields={canEdit ? fields : undefined}
@@ -112,19 +114,11 @@ export default function ActivityDocumentsPage({ params }: { params: Promise<{ id
             : undefined
         }
       >
-        {cooperationId && (
-          <Link
-            href={`/cooperations/${cooperationId}/activities`}
-            className="mb-4 inline-block text-sm font-semibold text-[#087f72]"
-          >
-            ← Kembali ke daftar kegiatan
-          </Link>
-        )}
         {rows.length > 0 ? (
           <DataTable
             columns={['Judul', 'Jenis', 'Validasi', 'Pengunggah', 'Sumber', 'Aksi']}
             rows={rows.map((row) => ({
-              Judul: row.title,
+              Judul: <span className="font-medium text-foreground">{row.title}</span>,
               Jenis: row.documentType ?? '-',
               Validasi: (
                 <ValidationBadge
@@ -137,21 +131,26 @@ export default function ActivityDocumentsPage({ params }: { params: Promise<{ id
               Pengunggah: (
                 <div>
                   <p>{row.uploadedBy?.name ?? '-'}</p>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-muted-foreground">
                     {new Date(row.createdAt).toLocaleDateString('id-ID')}
                   </p>
                 </div>
               ),
               Sumber: row.documentSource === 'UPLOAD' ? 'File' : 'Link',
               Aksi: (
-                <span className="flex gap-3">
+                <div className="flex flex-wrap gap-2">
                   <DocumentLink id={row.id} />
                   {canEdit && (
-                    <button onClick={() => setDeleting(row)} className="font-semibold text-red-600">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="border-destructive/30 text-destructive hover:bg-destructive/10"
+                      onClick={() => setDeleting(row)}
+                    >
                       Hapus
-                    </button>
+                    </Button>
                   )}
-                </span>
+                </div>
               ),
             }))}
           />
@@ -162,7 +161,9 @@ export default function ActivityDocumentsPage({ params }: { params: Promise<{ id
       {deleting && (
         <ActionModal
           title={`Hapus dokumen "${deleting.title}"?`}
+          description="Dokumen akan dihapus permanen. Tindakan ini tidak dapat dibatalkan."
           submitLabel="Hapus"
+          destructive
           onSubmit={async () => done(await deleteActivityDocument(deleting.id))}
           onClose={() => setDeleting(null)}
         />
