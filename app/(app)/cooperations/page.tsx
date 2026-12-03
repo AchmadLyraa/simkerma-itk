@@ -13,7 +13,8 @@ import {
   getTridharmaCategories,
 } from '@/app/actions/cooperations'
 import { getCurrentUser } from '@/app/actions/auth'
-import { getPartners } from '@/app/actions/partners'
+import { searchPartnerOptions } from '@/app/actions/partners'
+import { RemoteSelect } from '@/components/remote-select'
 import { getScopedOrganizationalUnits } from '@/app/actions/organizational-units'
 import { errorMessage } from '@/lib/error-message'
 import { canInputRole } from '@/lib/roles'
@@ -101,7 +102,7 @@ function Select({
 
 export default function CooperationsPage() {
   const [rows, setRows] = useState<any[]>([])
-  const [partners, setPartners] = useState<any[]>([])
+  const [partnerLabel, setPartnerLabel] = useState('')
   const [units, setUnits] = useState<any[]>([])
   const [filterUnits, setFilterUnits] = useState<any[]>([])
   const [regions, setRegions] = useState<any[]>([])
@@ -144,7 +145,6 @@ export default function CooperationsPage() {
     getCurrentUser()
       .then((user) => setRole(user ? String(user.role) : null))
       .catch(() => setRole(null))
-    getPartners().then(setPartners).catch(() => setPartners([]))
     getScopedOrganizationalUnits().then(setUnits).catch(() => setUnits([]))
     getCooperationFilterOptions()
       .then((o) => setFilterUnits(o.units))
@@ -198,7 +198,7 @@ export default function CooperationsPage() {
     {
       name: 'partnerId',
       label: 'Mitra',
-      options: partners.map((x) => ({ label: x.name, value: x.id })),
+      remote: { search: (q: string) => searchPartnerOptions(q) },
       required: true,
     },
     ...(role === 'SUPER_ADMIN'
@@ -280,12 +280,20 @@ export default function CooperationsPage() {
               className={filterInputClass}
             />
           </FilterLabel>
-          <Select
-            label="Mitra"
-            value={draft.partnerId ?? ''}
-            onChange={(v) => setField('partnerId', v)}
-            options={partners.map((x) => ({ label: x.name, value: x.id }))}
-          />
+          <div className="grid gap-1.5">
+            <span className="text-xs font-medium text-muted-foreground">Mitra</span>
+            <RemoteSelect
+              value={draft.partnerId ?? ''}
+              selectedLabel={partnerLabel}
+              search={(q) => searchPartnerOptions(q, true)}
+              onChange={(value, label) => {
+                setField('partnerId', value)
+                setPartnerLabel(label)
+              }}
+              placeholder="Cari mitra"
+              className={filterInputClass}
+            />
+          </div>
           <Select
             label="Wilayah"
             value={draft.regionId ?? ''}
@@ -356,6 +364,7 @@ export default function CooperationsPage() {
             onClick={() => {
               setDraft(EMPTY_FILTERS)
               setApplied(EMPTY_FILTERS)
+              setPartnerLabel('')
               setPage(1)
             }}
           >

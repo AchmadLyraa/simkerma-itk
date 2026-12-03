@@ -95,6 +95,23 @@ export async function getPartnersPage(params: {
   }
 }
 
+// Pilihan mitra untuk kotak cari: maksimal 20, urut nama. Form hanya menawarkan mitra aktif;
+// filter daftar boleh menyertakan yang nonaktif.
+export async function searchPartnerOptions(query: string, includeInactive = false) {
+  await requireScope()
+  const term = query.trim()
+  const rows = await prisma.partner.findMany({
+    where: {
+      ...(includeInactive ? {} : { isActive: true }),
+      ...(term ? { name: { contains: term, mode: 'insensitive' as const } } : {}),
+    },
+    select: { id: true, name: true },
+    orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    take: 20,
+  })
+  return rows.map((row) => ({ label: row.name, value: row.id }))
+}
+
 export async function addPartner(input: {
   name: string
   categoryId?: string

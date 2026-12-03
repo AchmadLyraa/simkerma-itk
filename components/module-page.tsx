@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { FormEvent, ReactNode, useState } from 'react'
 import { ArrowLeft, Inbox, Plus, X } from 'lucide-react'
 import { PageHeader } from '@/components/page-header'
+import { RemoteSelect, type RemoteOption } from '@/components/remote-select'
 import { Button } from '@/components/ui/button'
 import { inputClass, labelClass } from '@/components/ui/field-styles'
 import { errorMessage } from '@/lib/error-message'
@@ -20,6 +21,8 @@ export type FormField = {
   disabled?: boolean
   helpText?: string
   multiple?: boolean
+  // Pilihan dicari ke server saat mengetik (menggantikan `options`).
+  remote?: { search: (query: string) => Promise<RemoteOption[]> }
   // Opsi dinamis yang bergantung pada isian lain di form (menggantikan `options`).
   getOptions?: (data: Record<string, string>) => Option[]
   // Field hanya tampil jika kondisi ini benar.
@@ -199,12 +202,20 @@ export function ActionModal({
   const [files, setFiles] = useState<Record<string, File>>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [labels, setLabels] = useState<Record<string, string>>({})
 
   const set = (name: string, value: string) => setData((prev) => normalize({ ...prev, [name]: value }))
 
   async function submit(event: FormEvent) {
     event.preventDefault()
     setFormError(null)
+    const missing = fields.find(
+      (f) => f.remote && f.required && (!f.showIf || f.showIf(data)) && !data[f.name],
+    )
+    if (missing) {
+      setFormError(`${missing.label} wajib dipilih`)
+      return
+    }
     setBusy(true)
     try {
       const err = errorMessage(await onSubmit(data, files))
@@ -245,6 +256,33 @@ export function ActionModal({
             .filter((field) => !field.showIf || field.showIf(data))
             .map((field) => {
               const options = field.getOptions ? field.getOptions(data) : field.options
+
+              if (field.remote) {
+                return (
+                  <div
+                    key={field.name}
+                    className="grid gap-1.5"
+                  >
+                    <span className={labelClass}>
+                      {field.label}
+                      {field.required && <span className="ml-0.5 text-destructive">*</span>}
+                    </span>
+                    <RemoteSelect
+                      value={data[field.name] ?? ''}
+                      selectedLabel={labels[field.name]}
+                      search={field.remote.search}
+                      disabled={field.disabled}
+                      onChange={(value, label) => {
+                        set(field.name, value)
+                        setLabels((prev) => ({ ...prev, [field.name]: label }))
+                      }}
+                    />
+                    {field.helpText && (
+                      <span className="text-xs text-muted-foreground">{field.helpText}</span>
+                    )}
+                  </div>
+                )
+              }
 
               if (options && field.multiple) {
                 const selected = (data[field.name] ?? '').split(',').filter(Boolean)
