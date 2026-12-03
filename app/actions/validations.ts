@@ -5,6 +5,7 @@ import { prisma } from '@/lib/prisma'
 import { canValidateDocument, requireScope } from '@/lib/rbac'
 import { writeAuditLog } from '@/lib/audit'
 import { safe } from '@/lib/error-message'
+import { resolvePage, type PaginationInput } from '@/lib/pagination'
 
 type Decision = 'TERVALIDASI' | 'DITOLAK'
 
@@ -19,77 +20,117 @@ function checkDecision(decision: Decision, note?: string) {
   return clean
 }
 
-export async function getValidationQueue() {
+async function requireValidator() {
   const scope = await requireScope()
   if (!canValidateDocument(String(scope.role))) throw new Error('FORBIDDEN')
-  const [cooperationDocuments, activityDocuments, coopHistory, activityHistory] =
-    await Promise.all([
-      prisma.cooperationDocument.findMany({
-        where: { validationStatus: 'MENUNGGU_VALIDASI' },
-        include: {
-          cooperation: {
-            select: {
-              id: true,
-              name: true,
-              partner: { select: { name: true } },
-              organizationalUnit: { select: { name: true } },
-            },
-          },
-          ownerUnit: { select: { name: true } },
-          uploadedBy: { select: { name: true } },
-          parent: { select: { title: true, documentType: true } },
-        },
-        orderBy: { createdAt: 'asc' },
-      }),
-      prisma.activityDocument.findMany({
-        where: { validationStatus: 'MENUNGGU_VALIDASI' },
-        include: {
-          activity: {
-            select: {
-              id: true,
-              activityName: true,
-              organizationalUnit: { select: { name: true } },
-              cooperation: {
-                select: { id: true, name: true, partner: { select: { name: true } } },
-              },
-            },
-          },
-          uploadedBy: { select: { name: true } },
-        },
-        orderBy: { createdAt: 'asc' },
-      }),
-      prisma.cooperationDocument.findMany({
-        where: { validationStatus: { in: ['TERVALIDASI', 'DITOLAK'] } },
-        orderBy: { validatedAt: 'desc' },
-        take: 20,
-        select: {
-          id: true,
-          title: true,
-          documentType: true,
-          validationStatus: true,
-          validationNote: true,
-          validatedAt: true,
-          validatedBy: { select: { name: true } },
-          cooperation: { select: { name: true } },
-        },
-      }),
-      prisma.activityDocument.findMany({
-        where: { validationStatus: { in: ['TERVALIDASI', 'DITOLAK'] } },
-        orderBy: { validatedAt: 'desc' },
-        take: 20,
-        select: {
-          id: true,
-          title: true,
-          validationStatus: true,
-          validationNote: true,
-          validatedAt: true,
-          validatedBy: { select: { name: true } },
-          activity: { select: { activityName: true } },
-        },
-      }),
-    ])
+  return scope
+}
 
-  const history = [
+export async function getCooperationDocumentQueue(pagination: PaginationInput = {}) {
+  await requireValidator()
+  const total = await prisma.cooperationDocument.count({
+    where: { validationStatus: 'MENUNGGU_VALIDASI' },
+  })
+  const { page, pageSize, skip, take } = resolvePage(pagination, total)
+  const rows = await prisma.cooperationDocument.findMany({
+    where: { validationStatus: 'MENUNGGU_VALIDASI' },
+    include: {
+      cooperation: {
+        select: {
+          id: true,
+          name: true,
+          partner: { select: { name: true } },
+          organizationalUnit: { select: { name: true } },
+        },
+      },
+      ownerUnit: { select: { name: true } },
+      uploadedBy: { select: { name: true } },
+      parent: { select: { title: true, documentType: true } },
+    },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    skip,
+    take,
+  })
+  return { rows, total, page, pageSize }
+}
+
+export async function getActivityDocumentQueue(pagination: PaginationInput = {}) {
+  await requireValidator()
+  const total = await prisma.activityDocument.count({
+    where: { validationStatus: 'MENUNGGU_VALIDASI' },
+  })
+  const { page, pageSize, skip, take } = resolvePage(pagination, total)
+  const rows = await prisma.activityDocument.findMany({
+    where: { validationStatus: 'MENUNGGU_VALIDASI' },
+    include: {
+      activity: {
+        select: {
+          id: true,
+          activityName: true,
+          organizationalUnit: { select: { name: true } },
+          cooperation: {
+            select: { id: true, name: true, partner: { select: { name: true } } },
+          },
+        },
+      },
+      uploadedBy: { select: { name: true } },
+    },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    skip,
+    take,
+  })
+  return { rows, total, page, pageSize }
+}
+
+// Riwayat gabungan dua tabel: ambil (skip + take) teratas dari tiap tabel,
+// gabung, urutkan, lalu potong ke halaman yang diminta.
+export async function getValidationHistory(pagination: PaginationInput = {}) {
+  await requireValidator()
+  const [coopTotal, activityTotal] = await Promise.all([
+    prisma.cooperationDocument.count({
+      where: { validationStatus: { in: ['TERVALIDASI', 'DITOLAK'] } },
+    }),
+    prisma.activityDocument.count({
+      where: { validationStatus: { in: ['TERVALIDASI', 'DITOLAK'] } },
+    }),
+  ])
+  const total = coopTotal + activityTotal
+  const { page, pageSize, skip, take } = resolvePage(pagination, total)
+  const limit = skip + take
+
+  const [coopHistory, activityHistory] = await Promise.all([
+    prisma.cooperationDocument.findMany({
+      where: { validationStatus: { in: ['TERVALIDASI', 'DITOLAK'] } },
+      orderBy: [{ validatedAt: { sort: 'desc', nulls: 'last' } }, { id: 'desc' }],
+      take: limit,
+      select: {
+        id: true,
+        title: true,
+        documentType: true,
+        validationStatus: true,
+        validationNote: true,
+        validatedAt: true,
+        validatedBy: { select: { name: true } },
+        cooperation: { select: { name: true } },
+      },
+    }),
+    prisma.activityDocument.findMany({
+      where: { validationStatus: { in: ['TERVALIDASI', 'DITOLAK'] } },
+      orderBy: [{ validatedAt: { sort: 'desc', nulls: 'last' } }, { id: 'desc' }],
+      take: limit,
+      select: {
+        id: true,
+        title: true,
+        validationStatus: true,
+        validationNote: true,
+        validatedAt: true,
+        validatedBy: { select: { name: true } },
+        activity: { select: { activityName: true } },
+      },
+    }),
+  ])
+
+  const rows = [
     ...coopHistory.map((d) => ({
       id: d.id,
       kind: `Dokumen ${d.documentType}`,
@@ -111,10 +152,14 @@ export async function getValidationQueue() {
       at: d.validatedAt,
     })),
   ]
-    .sort((a, b) => (b.at?.getTime() ?? 0) - (a.at?.getTime() ?? 0))
-    .slice(0, 20)
+    .sort(
+      (a, b) =>
+        (b.at?.getTime() ?? 0) - (a.at?.getTime() ?? 0) ||
+        (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
+    )
+    .slice(skip, skip + take)
 
-  return { cooperationDocuments, activityDocuments, history }
+  return { rows, total, page, pageSize }
 }
 
 export async function validateCooperationDocument(

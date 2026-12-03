@@ -3,18 +3,24 @@ import Link from 'next/link'
 import { ReactNode, useEffect, useState } from 'react'
 import { Check, X } from 'lucide-react'
 import { ActionModal, DataTable, EmptyState, ModulePage } from '@/components/module-page'
+import { Pagination } from '@/components/pagination'
 import { Button } from '@/components/ui/button'
 import { DocumentLink } from '@/components/document-link'
 import { ExpiryBadge } from '@/components/expiry-badge'
 import { ValidationBadge } from '@/components/validation-badge'
 import {
-  getValidationQueue,
+  getActivityDocumentQueue,
+  getCooperationDocumentQueue,
+  getValidationHistory,
   validateActivityDocument,
   validateCooperationDocument,
 } from '@/app/actions/validations'
 import { errorMessage } from '@/lib/error-message'
+import { DEFAULT_PAGE_SIZE } from '@/lib/pagination'
 
-type Queue = Awaited<ReturnType<typeof getValidationQueue>>
+type CoopQueue = Awaited<ReturnType<typeof getCooperationDocumentQueue>>
+type ActivityQueue = Awaited<ReturnType<typeof getActivityDocumentQueue>>
+type History = Awaited<ReturnType<typeof getValidationHistory>>
 
 type Target = {
   kind: 'cooperation' | 'activity'
@@ -25,6 +31,29 @@ type Target = {
 
 const formatDate = (value?: Date | string | null) =>
   value ? new Date(value).toLocaleDateString('id-ID') : '-'
+
+// Tiga bagian halaman ini masing-masing punya halaman dan ukuran sendiri.
+function usePager() {
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
+  return { page, pageSize, setPage, setPageSize }
+}
+
+type Pager = ReturnType<typeof usePager>
+
+const pagerProps = (
+  pager: Pager,
+  data: { page: number; pageSize: number; total: number },
+) => ({
+  page: data.page,
+  pageSize: data.pageSize,
+  total: data.total,
+  onPageChange: pager.setPage,
+  onPageSizeChange: (size: number) => {
+    pager.setPageSize(size)
+    pager.setPage(1)
+  },
+})
 
 function Section({
   title,
@@ -51,27 +80,67 @@ function Section({
 }
 
 export default function ValidationsPage() {
-  const [queue, setQueue] = useState<Queue | null>(null)
+  const [coop, setCoop] = useState<CoopQueue | null>(null)
+  const [activity, setActivity] = useState<ActivityQueue | null>(null)
+  const [history, setHistory] = useState<History | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [target, setTarget] = useState<Target | null>(null)
+  const coopPager = usePager()
+  const activityPager = usePager()
+  const historyPager = usePager()
 
-  const load = () =>
-    getValidationQueue()
+  function track<T extends { page: number }>(
+    fetcher: () => Promise<T>,
+    pager: Pager,
+    set: (data: T | null) => void,
+  ) {
+    return fetcher()
       .then((data) => {
-        setQueue(data)
+        set(data)
+        if (data.page !== pager.page) pager.setPage(data.page)
         setError(null)
       })
       .catch((e) => {
-        setQueue(null)
+        set(null)
         setError(errorMessage(e))
       })
+  }
+
+  const loadCoop = () =>
+    track(
+      () => getCooperationDocumentQueue({ page: coopPager.page, pageSize: coopPager.pageSize }),
+      coopPager,
+      setCoop,
+    )
+  const loadActivity = () =>
+    track(
+      () =>
+        getActivityDocumentQueue({ page: activityPager.page, pageSize: activityPager.pageSize }),
+      activityPager,
+      setActivity,
+    )
+  const loadHistory = () =>
+    track(
+      () => getValidationHistory({ page: historyPager.page, pageSize: historyPager.pageSize }),
+      historyPager,
+      setHistory,
+    )
 
   useEffect(() => {
-    load()
-  }, [])
+    loadCoop()
+  }, [coopPager.page, coopPager.pageSize])
 
+  useEffect(() => {
+    loadActivity()
+  }, [activityPager.page, activityPager.pageSize])
+
+  useEffect(() => {
+    loadHistory()
+  }, [historyPager.page, historyPager.pageSize])
+
+  // Setelah keputusan, antrean berkurang dan riwayat bertambah: muat ulang ketiganya.
   const done = async (result: unknown) => {
-    await load()
+    await Promise.all([loadCoop(), loadActivity(), loadHistory()])
     return result
   }
 
@@ -96,8 +165,7 @@ export default function ValidationsPage() {
     </div>
   )
 
-  const coopCount = queue?.cooperationDocuments.length ?? 0
-  const activityCount = queue?.activityDocuments.length ?? 0
+  const loading = !coop && !activity && !history && !error
 
   return (
     <>
@@ -106,17 +174,18 @@ export default function ValidationsPage() {
         description="Antrean dokumen kerja sama dan laporan kegiatan yang menunggu validasi LPPM."
         error={error}
       >
-        {!queue && !error && <p className="text-sm text-muted-foreground">Memuat...</p>}
-        {queue && (
-          <>
-            <Section
-              title="Dokumen kerja sama"
-              count={coopCount}
-            >
-              {coopCount > 0 ? (
+        {loading && <p className="text-sm text-muted-foreground">Memuat...</p>}
+
+        {coop && (
+          <Section
+            title="Dokumen kerja sama"
+            count={coop.total}
+          >
+            {coop.total > 0 ? (
+              <>
                 <DataTable
                   columns={['Dokumen', 'Kerja sama', 'Unit & pengunggah', 'Masa berlaku', 'Aksi']}
-                  rows={queue.cooperationDocuments.map((d) => ({
+                  rows={coop.rows.map((d) => ({
                     Dokumen: (
                       <div className="min-w-48 space-y-1">
                         <p className="font-medium text-foreground">{d.title}</p>
@@ -166,19 +235,24 @@ export default function ValidationsPage() {
                     Aksi: actions('cooperation', d.id, d.title),
                   }))}
                 />
-              ) : (
-                <EmptyState text="Tidak ada dokumen kerja sama yang menunggu validasi." />
-              )}
-            </Section>
+                <Pagination {...pagerProps(coopPager, coop)} />
+              </>
+            ) : (
+              <EmptyState text="Tidak ada dokumen kerja sama yang menunggu validasi." />
+            )}
+          </Section>
+        )}
 
-            <Section
-              title="Laporan kegiatan"
-              count={activityCount}
-            >
-              {activityCount > 0 ? (
+        {activity && (
+          <Section
+            title="Laporan kegiatan"
+            count={activity.total}
+          >
+            {activity.total > 0 ? (
+              <>
                 <DataTable
                   columns={['Dokumen', 'Kegiatan', 'Kerja sama', 'Pengunggah', 'Aksi']}
-                  rows={queue.activityDocuments.map((d) => ({
+                  rows={activity.rows.map((d) => ({
                     Dokumen: (
                       <div className="min-w-48 space-y-1">
                         <p className="font-medium text-foreground">{d.title}</p>
@@ -218,16 +292,21 @@ export default function ValidationsPage() {
                     Aksi: actions('activity', d.id, d.title),
                   }))}
                 />
-              ) : (
-                <EmptyState text="Tidak ada laporan kegiatan yang menunggu validasi." />
-              )}
-            </Section>
+                <Pagination {...pagerProps(activityPager, activity)} />
+              </>
+            ) : (
+              <EmptyState text="Tidak ada laporan kegiatan yang menunggu validasi." />
+            )}
+          </Section>
+        )}
 
-            <Section title="Riwayat keputusan terakhir">
-              {queue.history.length > 0 ? (
+        {history && (
+          <Section title="Riwayat keputusan">
+            {history.total > 0 ? (
+              <>
                 <DataTable
                   columns={['Dokumen', 'Jenis', 'Keputusan']}
-                  rows={queue.history.map((h) => ({
+                  rows={history.rows.map((h) => ({
                     Dokumen: (
                       <div className="min-w-48">
                         <p className="font-medium text-foreground">{h.title}</p>
@@ -245,11 +324,12 @@ export default function ValidationsPage() {
                     ),
                   }))}
                 />
-              ) : (
-                <EmptyState text="Belum ada keputusan validasi." />
-              )}
-            </Section>
-          </>
+                <Pagination {...pagerProps(historyPager, history)} />
+              </>
+            ) : (
+              <EmptyState text="Belum ada keputusan validasi." />
+            )}
+          </Section>
         )}
       </ModulePage>
 

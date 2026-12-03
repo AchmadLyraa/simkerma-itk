@@ -1,5 +1,5 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Pencil, Plus, Search, Trash2 } from 'lucide-react'
 import {
   ActionModal,
@@ -14,7 +14,7 @@ import {
   addPartner,
   deletePartner,
   getPartnerCategories,
-  getPartners,
+  getPartnersPage,
   setPartnerActive,
   updatePartner,
 } from '@/app/actions/partners'
@@ -26,6 +26,8 @@ import {
 import { errorMessage } from '@/lib/error-message'
 import { getCurrentUser } from '@/app/actions/auth'
 import { canInputRole } from '@/lib/roles'
+import { DEFAULT_PAGE_SIZE } from '@/lib/pagination'
+import { Pagination } from '@/components/pagination'
 import { cn } from '@/lib/utils'
 
 type ModalState = {
@@ -63,18 +65,35 @@ export default function PartnersPage() {
   const [tab, setTab] = useState<'active' | 'inactive'>('active')
   const [role, setRole] = useState<string | null>(null)
   const canCreate = canInputRole(role)
+  const [qInput, setQInput] = useState('')
   const [q, setQ] = useState('')
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
+  const [total, setTotal] = useState(0)
+  const [activeCount, setActiveCount] = useState(0)
+  const [inactiveCount, setInactiveCount] = useState(0)
+  const requestId = useRef(0)
 
-  const load = () =>
-    getPartners(true)
+  // Jawaban lama yang datang terlambat diabaikan.
+  const load = () => {
+    const id = ++requestId.current
+    return getPartnersPage({ q, tab, page, pageSize })
       .then((data) => {
-        setRows(data)
+        if (id !== requestId.current) return
+        setRows(data.rows)
+        setTotal(data.total)
+        setActiveCount(data.activeCount)
+        setInactiveCount(data.inactiveCount)
+        if (data.page !== page) setPage(data.page)
         setError(null)
       })
       .catch((e) => {
+        if (id !== requestId.current) return
         setRows([])
+        setTotal(0)
         setError(errorMessage(e))
       })
+  }
 
   // Muat ulang daftar, lalu teruskan hasil action ke modal (modal yang menampilkan error).
   const done = async (result: unknown) => {
@@ -83,7 +102,18 @@ export default function PartnersPage() {
   }
 
   useEffect(() => {
+    const timer = setTimeout(() => {
+      setQ(qInput.trim())
+      setPage(1)
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [qInput])
+
+  useEffect(() => {
     load()
+  }, [q, tab, page, pageSize])
+
+  useEffect(() => {
     getCurrentUser()
       .then((user) => setRole(user ? String(user.role) : null))
       .catch(() => setRole(null))
@@ -103,18 +133,6 @@ export default function PartnersPage() {
     { name: 'address', label: 'Alamat' },
     { name: 'website', label: 'Website' },
   ]
-
-  const activeCount = rows.filter((r) => r.isActive).length
-  const inactiveCount = rows.length - activeCount
-  const needle = q.trim().toLowerCase()
-  const visible = rows.filter(
-    (r) =>
-      (tab === 'active' ? r.isActive : !r.isActive) &&
-      (!needle ||
-        r.name.toLowerCase().includes(needle) ||
-        (r.category?.name ?? '').toLowerCase().includes(needle) ||
-        (r.organizationalUnit?.name ?? '').toLowerCase().includes(needle)),
-  )
 
   const tabClass = (selected: boolean) =>
     cn(
@@ -150,14 +168,20 @@ export default function PartnersPage() {
             <button
               type="button"
               className={tabClass(tab === 'active')}
-              onClick={() => setTab('active')}
+              onClick={() => {
+                setTab('active')
+                setPage(1)
+              }}
             >
               Aktif ({activeCount})
             </button>
             <button
               type="button"
               className={tabClass(tab === 'inactive')}
-              onClick={() => setTab('inactive')}
+              onClick={() => {
+                setTab('inactive')
+                setPage(1)
+              }}
             >
               Nonaktif ({inactiveCount})
             </button>
@@ -168,18 +192,18 @@ export default function PartnersPage() {
               size={16}
             />
             <input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
+              value={qInput}
+              onChange={(e) => setQInput(e.target.value)}
               placeholder="Cari mitra, kategori, atau unit pemilik"
               className={cn(inputClass, 'pl-9')}
             />
           </div>
         </div>
 
-        {visible.length > 0 ? (
+        {rows.length > 0 ? (
           <DataTable
             columns={['Mitra', 'Kategori', 'Unit pemilik', 'Kerja sama', 'Status', 'Kontak', 'Aksi']}
-            rows={visible.map((row) => ({
+            rows={rows.map((row) => ({
               Mitra: (
                 <div className="min-w-48">
                   <p className="font-medium text-foreground">{row.name}</p>
@@ -390,11 +414,23 @@ export default function PartnersPage() {
         ) : (
           !error && (
             <EmptyState
-              text={tab === 'active' ? 'Belum ada mitra aktif.' : 'Tidak ada mitra nonaktif.'}
-            />
-          )
-        )}
-      </ModulePage>
+            text={tab === 'active' ? 'Belum ada mitra aktif.' : 'Tidak ada mitra nonaktif.'}
+          />
+        )
+      )}
+      {total > 0 && (
+        <Pagination
+          page={page}
+          pageSize={pageSize}
+          total={total}
+          onPageChange={setPage}
+          onPageSizeChange={(size) => {
+            setPageSize(size)
+            setPage(1)
+          }}
+        />
+      )}
+    </ModulePage>
       {modal && (
         <ActionModal
           title={modal.title}

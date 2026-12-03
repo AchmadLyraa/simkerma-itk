@@ -9,6 +9,9 @@ import {
 } from '@/lib/rbac'
 import { writeAuditLog } from '@/lib/audit'
 import { safe } from '@/lib/error-message'
+import { resolvePage } from '@/lib/pagination'
+
+type PartnerWhere = NonNullable<Parameters<typeof prisma.partner.findMany>[0]>['where']
 
 export async function getPartnerCategories() {
   await requireScope()
@@ -35,6 +38,61 @@ export async function getPartners(includeInactive = false) {
     ...row,
     canEdit: canWrite && (ids === undefined || ids.includes(row.organizationalUnitId)),
   }))
+}
+
+// Daftar halaman Mitra: tab, pencarian, dan paginasi dikerjakan di server.
+// Jumlah tab (aktif/nonaktif) tidak terpengaruh kata pencarian.
+export async function getPartnersPage(params: {
+  q?: string
+  tab?: 'active' | 'inactive'
+  page?: number
+  pageSize?: number
+}) {
+  const scope = await requireScope()
+  const ids = await scopedOrganizationalUnitIds(scope)
+  const canWrite = canInputCooperation(String(scope.role))
+
+  const where: NonNullable<PartnerWhere> = { isActive: params.tab !== 'inactive' }
+  const q = params.q?.trim()
+  if (q) {
+    where.OR = [
+      { name: { contains: q, mode: 'insensitive' } },
+      { category: { name: { contains: q, mode: 'insensitive' } } },
+      { organizationalUnit: { name: { contains: q, mode: 'insensitive' } } },
+    ]
+  }
+
+  const [total, activeCount, inactiveCount] = await Promise.all([
+    prisma.partner.count({ where }),
+    prisma.partner.count({ where: { isActive: true } }),
+    prisma.partner.count({ where: { isActive: false } }),
+  ])
+  const { page, pageSize, skip, take } = resolvePage(params, total)
+
+  const rows = await prisma.partner.findMany({
+    where,
+    include: {
+      category: true,
+      contacts: true,
+      organizationalUnit: { select: { name: true } },
+      _count: { select: { cooperations: true } },
+    },
+    orderBy: [{ updatedAt: 'desc' }, { id: 'desc' }],
+    skip,
+    take,
+  })
+
+  return {
+    rows: rows.map((row) => ({
+      ...row,
+      canEdit: canWrite && (ids === undefined || ids.includes(row.organizationalUnitId)),
+    })),
+    total,
+    page,
+    pageSize,
+    activeCount,
+    inactiveCount,
+  }
 }
 
 export async function addPartner(input: {
