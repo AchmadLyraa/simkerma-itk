@@ -17,12 +17,23 @@ const ROLE_PRIORITY = [
   'PENGELOLA_PRODI',
 ] as const
 
-export async function signIn(formData: FormData) {
+export async function signIn(
+  _prev: { error: string } | null,
+  formData: FormData,
+) {
   const email = String(formData.get('email') ?? '').trim().toLowerCase()
   const password = String(formData.get('password') ?? '')
-  const user = await prisma.user.findUnique({ where: { email }, select: { id: true, passwordHash: true, isActive: true, sessionVersion: true } })
+  const user = await prisma.user.findUnique({
+    where: { email },
+    select: {
+      id: true,
+      passwordHash: true,
+      isActive: true,
+      sessionVersion: true,
+    },
+  })
   const valid = user && user.isActive && (await verifyPassword(password, user.passwordHash))
-  if (!user || !valid) redirect('/login?error=1')
+  if (!user || !valid) return { error: 'Email atau kata sandi tidak valid.' }
   const cookieJar = await cookies()
   cookieJar.set(SESSION_COOKIE, await createSessionToken(user.id, user.sessionVersion), {
     httpOnly: true,

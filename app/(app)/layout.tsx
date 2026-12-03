@@ -6,9 +6,14 @@ export default async function AuthenticatedLayout({ children }: { children: Reac
   const user = await getCurrentUser()
   if (!user) redirect('/login')
   return (
-    <div className="min-h-screen bg-[#f5f7fa]">
+    <div className="min-h-screen bg-background">
       <Sidebar
-        user={{ name: user.name, email: user.email, role: user.role, unitName: user.unitName }}
+        user={{
+          name: user.name,
+          email: user.email,
+          role: user.role,
+          unitName: user.unitName,
+        }}
       />
       <div className="min-w-0 pt-14 lg:pl-[248px] lg:pt-0">{children}</div>
     </div>

@@ -1,7 +1,12 @@
 'use client'
 
 import { FormEvent, ReactNode, useState } from 'react'
+import { Inbox, Plus, X } from 'lucide-react'
+import { PageHeader } from '@/components/page-header'
+import { Button } from '@/components/ui/button'
+import { inputClass, labelClass } from '@/components/ui/field-styles'
 import { errorMessage } from '@/lib/error-message'
+import { cn } from '@/lib/utils'
 
 type Option = string | { label: string; value: string; disabled?: boolean }
 
@@ -36,7 +41,10 @@ type ModulePageProps = {
 }
 
 const optionValue = (option: Option) => (typeof option === 'string' ? option : option.value)
-const toItem = (option: Option) => (typeof option === 'string' ? { label: option, value: option, disabled: false } : { disabled: false, ...option })
+const toItem = (option: Option) =>
+  typeof option === 'string'
+    ? { label: option, value: option, disabled: false }
+    : { disabled: false, ...option }
 
 export function ModulePage({
   title,
@@ -49,27 +57,33 @@ export function ModulePage({
 }: ModulePageProps) {
   const [open, setOpen] = useState(false)
   return (
-    <main className="min-h-screen min-w-0 bg-[#f5f7fa] p-6 text-[#172b4d] sm:p-10">
+    <main className="min-w-0 p-4 text-foreground sm:p-6 lg:p-8">
       <div className="mx-auto max-w-7xl">
-        <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[.18em] text-[#087f72]">SIMKERMA</p>
-            <h1 className="mt-2 text-3xl font-bold">{title}</h1>
-            <p className="mt-2 text-sm text-slate-500">{description}</p>
-          </div>
-          {onSubmit && (
-            <button
-              onClick={() => setOpen(true)}
-              className="rounded-lg bg-[#087f72] px-4 py-2.5 text-sm font-semibold text-white"
-            >
-              {actionLabel}
-            </button>
-          )}
-        </div>
-        {error && <p className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+        <PageHeader
+          title={title}
+          description={description}
+          actions={
+            onSubmit && (
+              <Button onClick={() => setOpen(true)}>
+                <Plus />
+                {actionLabel}
+              </Button>
+            )
+          }
+        />
+        {error && (
+          <p className="mb-4 rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+            {error}
+          </p>
+        )}
         {children}
         {open && onSubmit && (
-          <ActionModal title={actionLabel} fields={fields} onSubmit={onSubmit} onClose={() => setOpen(false)} />
+          <ActionModal
+            title={actionLabel}
+            fields={fields}
+            onSubmit={onSubmit}
+            onClose={() => setOpen(false)}
+          />
         )}
       </div>
     </main>
@@ -78,20 +92,33 @@ export function ModulePage({
 
 export function DataTable({ columns, rows }: { columns: string[]; rows: Record<string, ReactNode>[] }) {
   return (
-    <div className="overflow-x-auto rounded-xl border bg-white">
+    <div className="overflow-x-auto rounded-xl border bg-card shadow-sm">
       <table className="w-full text-left text-sm">
-        <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+        <thead className="border-b bg-muted/50 text-xs font-medium uppercase tracking-wide text-muted-foreground">
           <tr>
             {columns.map((column) => (
-              <th key={column} className="px-5 py-3">{column}</th>
+              <th
+                key={column}
+                className="whitespace-nowrap px-4 py-3"
+              >
+                {column}
+              </th>
             ))}
           </tr>
         </thead>
         <tbody className="divide-y">
           {rows.map((row, index) => (
-            <tr key={index} className="hover:bg-slate-50">
+            <tr
+              key={index}
+              className="transition-colors hover:bg-muted/40"
+            >
               {columns.map((column) => (
-                <td key={column} className="px-5 py-4">{row[column]}</td>
+                <td
+                  key={column}
+                  className="px-4 py-3 align-middle"
+                >
+                  {row[column]}
+                </td>
               ))}
             </tr>
           ))}
@@ -103,8 +130,12 @@ export function DataTable({ columns, rows }: { columns: string[]; rows: Record<s
 
 export function EmptyState({ text }: { text: string }) {
   return (
-    <div className="rounded-xl border border-dashed bg-white p-12 text-center text-sm text-slate-500">
-      {text}
+    <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed bg-card px-6 py-12 text-center">
+      <Inbox
+        size={28}
+        className="text-muted-foreground"
+      />
+      <p className="text-sm text-muted-foreground">{text}</p>
     </div>
   )
 }
@@ -164,18 +195,26 @@ export function ActionModal({
     }
   }
 
-  const labelClass = 'text-xs font-semibold text-slate-600'
-  const inputClass =
-    'rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 placeholder:text-slate-400 disabled:bg-slate-100'
-
   return (
     <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/40 p-4">
       <form
         onSubmit={submit}
-        className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-white p-6 text-slate-900 shadow-2xl"
+        className="flex max-h-[90vh] w-full max-w-xl flex-col rounded-2xl bg-card text-foreground shadow-xl"
       >
-        <h2 className="text-lg font-bold">{title}</h2>
-        <div className="mt-5 grid gap-4">
+        <div className="flex items-center justify-between gap-3 border-b px-5 py-4 sm:px-6">
+          <h2 className="text-lg font-semibold">{title}</h2>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            onClick={onClose}
+            aria-label="Tutup"
+          >
+            <X />
+          </Button>
+        </div>
+
+        <div className="grid gap-4 overflow-y-auto px-5 py-5 sm:px-6">
           {fields
             .filter((field) => !field.showIf || field.showIf(data))
             .map((field) => {
@@ -184,17 +223,24 @@ export function ActionModal({
               if (options && field.multiple) {
                 const selected = (data[field.name] ?? '').split(',').filter(Boolean)
                 return (
-                  <fieldset key={field.name} className="grid gap-2 rounded-lg border border-slate-300 p-3">
-                    <legend className={`px-1 ${labelClass}`}>{field.label}</legend>
+                  <fieldset
+                    key={field.name}
+                    className="grid gap-2 rounded-lg border border-input p-3"
+                  >
+                    <legend className={cn('px-1', labelClass)}>{field.label}</legend>
                     {options.length === 0 && (
-                      <span className="text-xs text-slate-500">Belum ada pilihan tersedia.</span>
+                      <span className="text-xs text-muted-foreground">Belum ada pilihan tersedia.</span>
                     )}
                     {options.map((option) => {
                       const item = toItem(option)
                       return (
-                        <label key={item.value} className="flex items-center gap-2 text-sm">
+                        <label
+                          key={item.value}
+                          className="flex items-center gap-2 text-sm"
+                        >
                           <input
                             type="checkbox"
+                            className="size-4 accent-primary"
                             checked={selected.includes(item.value)}
                             onChange={(e) =>
                               set(
@@ -215,10 +261,13 @@ export function ActionModal({
               }
 
               return (
-                <label key={field.name} className="grid gap-1">
+                <label
+                  key={field.name}
+                  className="grid gap-1.5"
+                >
                   <span className={labelClass}>
                     {field.label}
-                    {field.required ? ' *' : ''}
+                    {field.required && <span className="ml-0.5 text-destructive">*</span>}
                   </span>
                   {options ? (
                     <select
@@ -233,7 +282,11 @@ export function ActionModal({
                         const item = toItem(option)
                         if (item.value === '') return null
                         return (
-                          <option key={item.value} value={item.value} disabled={item.disabled}>
+                          <option
+                            key={item.value}
+                            value={item.value}
+                            disabled={item.disabled}
+                          >
                             {item.label}
                           </option>
                         )
@@ -245,7 +298,7 @@ export function ActionModal({
                       required={field.required}
                       value={data[field.name] ?? ''}
                       onChange={(e) => set(field.name, e.target.value)}
-                      className={`min-h-24 ${inputClass}`}
+                      className={cn(inputClass, 'h-auto min-h-24 py-2')}
                     />
                   ) : field.type === 'file' ? (
                     <input
@@ -260,7 +313,10 @@ export function ActionModal({
                           return next
                         })
                       }}
-                      className={inputClass}
+                      className={cn(
+                        inputClass,
+                        'cursor-pointer py-1.5 file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-1 file:text-sm file:font-medium',
+                      )}
                     />
                   ) : (
                     <input
@@ -272,24 +328,31 @@ export function ActionModal({
                       className={inputClass}
                     />
                   )}
-                  {field.helpText && <span className="text-xs text-slate-500">{field.helpText}</span>}
+                  {field.helpText && <span className="text-xs text-muted-foreground">{field.helpText}</span>}
                 </label>
               )
             })}
+          {formError && (
+            <p className="rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+              {formError}
+            </p>
+          )}
         </div>
-        {formError && (
-          <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{formError}</p>
-        )}
-        <div className="mt-6 flex justify-end gap-3">
-          <button type="button" onClick={onClose} className="rounded-lg border border-slate-300 px-4 py-2 text-sm">
+
+        <div className="flex justify-end gap-2 rounded-b-2xl border-t bg-muted/30 px-5 py-4 sm:px-6">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onClose}
+          >
             Batal
-          </button>
-          <button
-            disabled={busy}
-            className="rounded-lg bg-[#087f72] px-4 py-2 text-sm font-semibold text-white disabled:opacity-60"
+          </Button>
+          <Button
+            type="submit"
+            loading={busy}
           >
             {busy ? 'Menyimpan...' : submitLabel}
-          </button>
+          </Button>
         </div>
       </form>
     </div>

@@ -3,8 +3,20 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useEffect, useState } from 'react'
-import { Building2, ClipboardCheck, FileText, LayoutDashboard, LogOut, Menu, ShieldCheck, Users, X } from 'lucide-react'
+import {
+  Building2,
+  ClipboardCheck,
+  FileText,
+  Handshake,
+  LayoutDashboard,
+  LogOut,
+  Menu,
+  ScrollText,
+  Users,
+  X,
+} from 'lucide-react'
 import { signOut } from '@/app/actions/auth'
+import { Button } from '@/components/ui/button'
 import { roleLabel } from '@/lib/roles'
 
 const ALL = [
@@ -16,74 +28,165 @@ const ALL = [
 ]
 
 const links = [
-  { href: '/', label: 'Ringkasan', icon: LayoutDashboard, roles: ALL },
-  { href: '/partners', label: 'Mitra & kontak', icon: Users, roles: ALL },
-  { href: '/cooperations', label: 'Kerja sama', icon: ShieldCheck, roles: ALL },
-  { href: '/validations', label: 'Validasi', icon: ClipboardCheck, roles: ['SUPER_ADMIN', 'PENGELOLA_LPPM'] },
-  { href: '/organizational-units', label: 'Unit organisasi', icon: Building2, roles: ['SUPER_ADMIN'] },
-  { href: '/users', label: 'Pengguna', icon: Users, roles: ['SUPER_ADMIN'] },
-  { href: '/audit-logs', label: 'Audit log', icon: FileText, roles: ['SUPER_ADMIN'] },
+  {
+    href: '/',
+    label: 'Ringkasan',
+    icon: LayoutDashboard,
+    roles: ALL,
+  },
+  {
+    href: '/cooperations',
+    label: 'Kerja sama',
+    icon: FileText,
+    roles: ALL,
+  },
+  {
+    href: '/partners',
+    label: 'Mitra & kontak',
+    icon: Handshake,
+    roles: ALL,
+  },
+  {
+    href: '/validations',
+    label: 'Validasi',
+    icon: ClipboardCheck,
+    roles: ['SUPER_ADMIN', 'PENGELOLA_LPPM'],
+  },
+  {
+    href: '/organizational-units',
+    label: 'Unit organisasi',
+    icon: Building2,
+    roles: ['SUPER_ADMIN'],
+  },
+  {
+    href: '/users',
+    label: 'Pengguna',
+    icon: Users,
+    roles: ['SUPER_ADMIN'],
+  },
+  {
+    href: '/audit-logs',
+    label: 'Audit log',
+    icon: ScrollText,
+    roles: ['SUPER_ADMIN'],
+  },
 ]
 
-export function Sidebar({ user }: { user: { name: string; email: string; role: string; unitName: string | null } }) {
+export function Sidebar({
+  user,
+}: {
+  user: { name: string; email: string; role: string; unitName: string | null }
+}) {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
-  const isActive = (href: string) => (href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`))
-  const initials = user.name.split(' ').filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase()
+  const isActive = (href: string) =>
+    href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`)
+  const initials = user.name
+    .split(' ')
+    .filter(Boolean)
+    .map((w) => w[0])
+    .slice(0, 2)
+    .join('')
+    .toUpperCase()
 
   // Tutup laci setiap pindah halaman.
-  useEffect(() => { setOpen(false) }, [pathname])
+  useEffect(() => {
+    setOpen(false)
+  }, [pathname])
 
   return (
     <>
-      {/* Bar atas: hanya di layar kecil, tempat tombol menu */}
-      <div className="fixed inset-x-0 top-0 z-20 flex h-14 items-center gap-3 bg-[#102a43] px-4 text-white lg:hidden">
-        <button type="button" onClick={() => setOpen(true)} aria-label="Buka menu" className="rounded-lg p-2 hover:bg-white/10">
-          <Menu size={20} />
-        </button>
-        <p className="text-sm font-bold tracking-wide">SIMKERMA</p>
+      {/* Bar atas: hanya di layar kecil */}
+      <div className="fixed inset-x-0 top-0 z-20 flex h-14 items-center gap-2 border-b bg-card px-3 lg:hidden">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          onClick={() => setOpen(true)}
+          aria-label="Buka menu"
+        >
+          <Menu />
+        </Button>
+        <p className="text-sm font-semibold tracking-wide text-foreground">SIMKERMA</p>
       </div>
 
-      {open && <div className="fixed inset-0 z-30 bg-slate-950/50 lg:hidden" onClick={() => setOpen(false)} />}
+      {open && (
+        <div
+          className="fixed inset-0 z-30 bg-slate-950/40 lg:hidden"
+          onClick={() => setOpen(false)}
+        />
+      )}
 
-      <aside className={`fixed inset-y-0 left-0 z-40 flex w-[248px] flex-col bg-[#102a43] text-slate-300 transition-transform duration-200 lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}>
-        <div className="flex h-[78px] items-center gap-3 border-b border-white/10 px-7">
-          <div className="grid size-9 place-items-center rounded-xl bg-[#35b8a5] text-white"><Building2 size={19} /></div>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-bold tracking-wide text-white">SIMKERMA</p>
-            <p className="text-[10px] uppercase tracking-[0.18em] text-slate-400">ITK</p>
+      <aside
+        className={`fixed inset-y-0 left-0 z-40 flex w-[248px] flex-col border-r border-sidebar-border bg-sidebar transition-transform duration-200 lg:translate-x-0 ${open ? 'translate-x-0' : '-translate-x-full'}`}
+      >
+        <div className="flex h-16 items-center gap-3 border-b border-sidebar-border px-5">
+          <div className="grid size-9 place-items-center rounded-lg bg-primary text-primary-foreground">
+            <Building2 size={18} />
           </div>
-          <button type="button" onClick={() => setOpen(false)} aria-label="Tutup menu" className="rounded-lg p-1.5 text-slate-400 hover:bg-white/10 hover:text-white lg:hidden">
-            <X size={18} />
-          </button>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold tracking-wide text-foreground">SIMKERMA</p>
+            <p className="text-[11px] text-muted-foreground">Institut Teknologi Kalimantan</p>
+          </div>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => setOpen(false)}
+            aria-label="Tutup menu"
+            className="lg:hidden"
+          >
+            <X />
+          </Button>
         </div>
-        <nav className="flex-1 overflow-y-auto px-4 pt-7">
-          <p className="px-3 pb-3 text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">Menu utama</p>
-          {links.filter((l) => l.roles.includes(user.role)).map(({ href, label, icon: Icon }) => (
-            <Link
-              key={href}
-              href={href}
-              aria-current={isActive(href) ? 'page' : undefined}
-              className={`mb-1 flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors ${isActive(href) ? 'bg-white/10 font-medium text-white' : 'text-slate-300 hover:bg-white/10 hover:text-white'}`}
-            >
-              <Icon size={18} />{label}
-            </Link>
-          ))}
+
+        <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
+          {links
+            .filter((l) => l.roles.includes(user.role))
+            .map(({ href, label, icon: Icon }) => (
+              <Link
+                key={href}
+                href={href}
+                aria-current={isActive(href) ? 'page' : undefined}
+                className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors ${isActive(href) ? 'bg-primary/10 font-medium text-primary' : 'text-muted-foreground hover:bg-muted hover:text-foreground'}`}
+              >
+                <Icon size={18} />
+                {label}
+              </Link>
+            ))}
         </nav>
-        <div className="border-t border-white/10 px-5 py-4">
-          <Link href="/account" aria-current={isActive('/account') ? 'page' : undefined} className="flex items-center gap-3 rounded-lg p-1 hover:bg-white/10">
-            <div className="grid size-10 shrink-0 place-items-center rounded-full bg-[#d5f3ed] text-xs font-bold text-[#087f72]">{initials}</div>
+
+        <div className="border-t border-sidebar-border p-3">
+          <Link
+            href="/account"
+            aria-current={isActive('/account') ? 'page' : undefined}
+            className={`flex items-center gap-3 rounded-lg p-2 transition-colors ${isActive('/account') ? 'bg-primary/10' : 'hover:bg-muted'}`}
+          >
+            <div className="grid size-9 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
+              {initials}
+            </div>
             <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-white">{user.name}</p>
-              <p className="truncate text-xs text-slate-400">{user.email}</p>
+              <p className="truncate text-sm font-medium text-foreground">{user.name}</p>
+              <p className="truncate text-xs text-muted-foreground">
+                {roleLabel[user.role] ?? user.role}
+              </p>
+              <p className="truncate text-xs text-muted-foreground">
+                {user.unitName ?? 'Tanpa unit'}
+              </p>
             </div>
           </Link>
-          <p className="mt-3 text-xs font-semibold text-[#35b8a5]">{roleLabel[user.role] ?? user.role}</p>
-          <p className="truncate text-xs text-slate-400">{user.unitName ?? 'Tanpa unit'}</p>
-          <form action={signOut} className="mt-3">
-            <button type="submit" className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm text-slate-400 hover:bg-white/10 hover:text-white">
-              <LogOut size={18} />Keluar
-            </button>
+          <form
+            action={signOut}
+            className="mt-2"
+          >
+            <Button
+              type="submit"
+              variant="ghost"
+              className="w-full justify-start text-muted-foreground"
+            >
+              <LogOut />
+              Keluar
+            </Button>
           </form>
         </div>
       </aside>
