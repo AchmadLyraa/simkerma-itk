@@ -17,8 +17,9 @@ import {
   X,
 } from 'lucide-react'
 import { signOut } from '@/app/actions/auth'
+import { getPendingValidationCount } from '@/app/actions/validations'
 import { Button } from '@/components/ui/button'
-import { roleLabel } from '@/lib/roles'
+import { canValidateRole, roleLabel } from '@/lib/roles'
 
 const ALL = [
   'SUPER_ADMIN',
@@ -80,6 +81,7 @@ export function Sidebar({
 }) {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
+  const [pending, setPending] = useState(0)
   const isActive = (href: string) =>
     href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`)
   const initials = user.name
@@ -95,6 +97,21 @@ export function Sidebar({
     setOpen(false)
   }, [pathname])
 
+  // Badge jumlah dokumen menunggu validasi; disegarkan tiap pindah halaman.
+  useEffect(() => {
+    if (!canValidateRole(user.role)) return
+    let active = true
+    getPendingValidationCount()
+      .then((count) => {
+        if (active) setPending(count)
+      })
+      .catch(() => {
+        if (active) setPending(0)
+      })
+    return () => {
+      active = false
+    }
+  }, [pathname, user.role])
   return (
     <>
       {/* Bar atas: hanya di layar kecil */}
@@ -165,6 +182,11 @@ export function Sidebar({
               >
                 <Icon size={18} />
                 {label}
+                {href === '/validations' && pending > 0 && (
+                  <span className="ml-auto rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
+                    {pending}
+                  </span>
+                )}
               </Link>
             ))}
         </nav>

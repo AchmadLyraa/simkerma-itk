@@ -6,7 +6,7 @@ import {
   summarizePartnerDocuments,
 } from '../lib/document-rules'
 import { canChooseOwnerUnit, canInputRole, isAutoValidatedRole } from '../lib/roles'
-import { studyProgramsUnder } from '../lib/org-tree'
+import { breakdownByChild, studyProgramsUnder } from '../lib/org-tree'
 
 let passed = 0
 function check(name: string, fn: () => void) {
@@ -161,6 +161,37 @@ check('Institut = semua prodi', () => {
 check('unit kosong atau tak dikenal = tanpa prodi', () => {
   assert.deepEqual(studyProgramsUnder(tree, ''), [])
   assert.deepEqual(studyProgramsUnder(tree, 'tidak-ada'), [])
+})
+
+const past = new Date(2026, 0, 1)
+const future = new Date(2030, 0, 1)
+
+check('rincian fakultas: dihitung ke jurusan dan unit sendiri, fakultas lain diabaikan', () => {
+  const rows = breakdownByChild(
+    tree,
+    'f1',
+    [
+      { unitId: 'p1', endDate: future },
+      { unitId: 'p2', endDate: past },
+      { unitId: 'f1', endDate: null },
+      { unitId: 'p3', endDate: future },
+    ],
+    now,
+  )
+  assert.deepEqual(rows, [
+    { id: 'f1', name: 'Fakultas 1 (langsung)', active: 1, inactive: 0 },
+    { id: 'd1', name: 'Jurusan 1', active: 1, inactive: 1 },
+  ])
+})
+check('rincian Institut: per fakultas, tanpa baris langsung jika kosong', () => {
+  const rows = breakdownByChild(tree, 'inst', [{ unitId: 'p3', endDate: future }], now)
+  assert.deepEqual(rows, [
+    { id: 'f1', name: 'Fakultas 1', active: 0, inactive: 0 },
+    { id: 'f2', name: 'Fakultas 2', active: 1, inactive: 0 },
+  ])
+})
+check('rincian prodi tanpa unit anak = kosong', () => {
+  assert.deepEqual(breakdownByChild(tree, 'p1', [{ unitId: 'p1', endDate: future }], now), [])
 })
 
 console.log(`${passed} tes lolos.`)

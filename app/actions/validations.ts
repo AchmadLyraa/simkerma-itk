@@ -26,6 +26,17 @@ async function requireValidator() {
   return scope
 }
 
+// Jumlah dokumen menunggu untuk badge menu. 0 untuk role non-validator, tanpa galat.
+export async function getPendingValidationCount() {
+  const scope = await requireScope()
+  if (!canValidateDocument(String(scope.role))) return 0
+  const [documents, activityDocuments] = await Promise.all([
+    prisma.cooperationDocument.count({ where: { validationStatus: 'MENUNGGU_VALIDASI' } }),
+    prisma.activityDocument.count({ where: { validationStatus: 'MENUNGGU_VALIDASI' } }),
+  ])
+  return documents + activityDocuments
+}
+
 export async function getCooperationDocumentQueue(pagination: PaginationInput = {}) {
   await requireValidator()
   const total = await prisma.cooperationDocument.count({

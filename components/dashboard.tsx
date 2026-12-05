@@ -12,6 +12,7 @@ import {
   Search,
 } from 'lucide-react'
 import { PageHeader } from '@/components/page-header'
+import { Button } from '@/components/ui/button'
 import { inputClass } from '@/components/ui/field-styles'
 import { cn } from '@/lib/utils'
 import { expiryBadgeClass, expiryLabel, getExpiryStatus } from '@/lib/document-status'
@@ -25,22 +26,31 @@ const cardClass = 'rounded-xl border bg-card shadow-sm'
 
 export default function Dashboard() {
   const [summary, setSummary] = useState<DashboardSummary | null>(null)
+  const [mode, setMode] = useState<'mine' | 'all'>('mine')
+  const [loading, setLoading] = useState(false)
   const [query, setQuery] = useState('')
   const [error, setError] = useState<string | null>(null)
 
+  // Awalnya selalu "Scope saya"; jawaban lama yang datang terlambat diabaikan.
   useEffect(() => {
     let active = true
-    getDashboardSummary()
+    setLoading(true)
+    getDashboardSummary(mode)
       .then((data) => {
-        if (active) setSummary(data)
+        if (!active) return
+        setSummary(data)
+        setError(null)
       })
       .catch(() => {
         if (active) setError('Data dashboard tidak dapat dimuat.')
       })
+      .finally(() => {
+        if (active) setLoading(false)
+      })
     return () => {
       active = false
     }
-  }, [])
+  }, [mode])
 
   const partners = useMemo(() => {
     const rows = summary?.recentPartners ?? []
@@ -67,6 +77,11 @@ export default function Dashboard() {
       </main>
     )
   }
+
+  const scopeText =
+    summary.scope.mode === 'all'
+      ? 'seluruh unit ITK'
+      : `${summary.scope.unitName} dan unit di bawahnya`
 
   const cards = [
     { label: 'Total mitra', value: summary.partners, icon: Building2 },
@@ -113,10 +128,39 @@ export default function Dashboard() {
   ]
 
   return (
-    <main className="mx-auto min-w-0 max-w-7xl p-4 text-foreground sm:p-6 lg:p-8">
+    <main
+      className={cn(
+        'mx-auto min-w-0 max-w-7xl p-4 text-foreground transition-opacity sm:p-6 lg:p-8',
+        loading && 'opacity-60',
+      )}
+    >
       <PageHeader
         title="Ringkasan"
-        description="Mitra, dokumen, kegiatan, dan masa berlaku seluruh unit."
+        description={`Mitra, dokumen, kegiatan, dan masa berlaku ${scopeText}.`}
+        actions={
+          summary.scope.canToggle && (
+            <div className="flex gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant={mode === 'mine' ? 'default' : 'outline'}
+                disabled={loading}
+                onClick={() => setMode('mine')}
+              >
+                Scope saya
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={mode === 'all' ? 'default' : 'outline'}
+                disabled={loading}
+                onClick={() => setMode('all')}
+              >
+                Seluruh ITK
+              </Button>
+            </div>
+          )
+        }
       />
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -158,7 +202,7 @@ export default function Dashboard() {
         <div className="border-b px-5 py-4">
           <h2 className="text-base font-semibold">Segera berakhir</h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            Dokumen yang berakhir dalam 6 bulan. Merah = 3 bulan atau kurang.
+            Dokumen tervalidasi yang berakhir dalam 3 bulan (kritis).
           </p>
         </div>
         <div className="divide-y">
@@ -197,17 +241,54 @@ export default function Dashboard() {
           })}
           {summary.expiringDocuments.length === 0 && (
             <p className="p-5 text-sm text-muted-foreground">
-              Tidak ada dokumen mendekati masa berakhir.
+              Tidak ada dokumen yang berakhir dalam 3 bulan.
             </p>
           )}
         </div>
       </section>
 
+      {summary.breakdown.length > 0 && (
+        <section className={cn(cardClass, 'mt-6')}>
+          <div className="border-b px-5 py-4">
+            <h2 className="text-base font-semibold">Rincian per unit</h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Dokumen tervalidasi di bawah {summary.breakdownBase}, dihitung ke unit pengusul.
+              Aktif = belum berakhir, tidak aktif = kedaluwarsa.
+            </p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[480px] text-left text-sm">
+              <thead className="border-b bg-muted/50 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                <tr>
+                  <th className="px-5 py-3">Unit</th>
+                  <th className="px-5 py-3">Aktif</th>
+                  <th className="px-5 py-3">Tidak aktif</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {summary.breakdown.map((row) => (
+                  <tr
+                    key={row.id}
+                    className="hover:bg-muted/40"
+                  >
+                    <td className="px-5 py-3 font-medium">{row.name}</td>
+                    <td className="px-5 py-3 text-emerald-700">{row.active}</td>
+                    <td className="px-5 py-3 text-red-900">{row.inactive}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
       <section className={cn(cardClass, 'mt-6')}>
         <div className="flex flex-col gap-3 border-b px-5 py-4 md:flex-row md:items-center md:justify-between">
           <div>
             <h2 className="text-base font-semibold">Mitra terbaru</h2>
-            <p className="mt-1 text-xs text-muted-foreground">Mitra aktif dari seluruh unit.</p>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Mitra aktif milik {scopeText}.
+            </p>
           </div>
           <div className="relative w-full md:w-72">
             <Search
@@ -278,6 +359,9 @@ export default function Dashboard() {
                   <strong className="shrink-0">{value.count}</strong>
                 </div>
               ))}
+              {values.length === 0 && (
+                <p className="text-xs text-muted-foreground">Belum ada data.</p>
+              )}
             </div>
           </div>
         ))}
