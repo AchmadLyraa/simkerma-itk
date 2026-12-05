@@ -311,8 +311,22 @@ export default function CooperationDetailPage({ params }: { params: Promise<{ id
                         {formatDate(a.startDate)} – {formatDate(a.endDate)}
                       </span>
                     ),
-                    Peserta: a._count.participants,
-                    Dokumen: a._count.documents,
+                    Peserta: (
+                      <Link
+                        className="font-medium text-primary hover:underline"
+                        href={`/activities/${a.id}/participants`}
+                      >
+                        {a._count.participants}
+                      </Link>
+                    ),
+                    Dokumen: (
+                      <Link
+                        className="font-medium text-primary hover:underline"
+                        href={`/activities/${a.id}/documents`}
+                      >
+                        {a._count.documents}
+                      </Link>
+                    ),
                     Status: activityStatusLabel[a.status] ?? a.status,
                     Aksi: (
                       <div className="flex gap-2">

@@ -7,6 +7,7 @@ import {
 } from '../lib/document-rules'
 import { canChooseOwnerUnit, canInputRole, isAutoValidatedRole } from '../lib/roles'
 import { breakdownByChild, studyProgramsUnder, subtreeIds } from '../lib/org-tree'
+import { involvedUnitMessage } from '../lib/activity-rules'
 
 let passed = 0
 function check(name: string, fn: () => void) {
@@ -200,6 +201,19 @@ check('subtreeIds: fakultas = dirinya + semua turunan', () => {
 check('subtreeIds: prodi = dirinya, id tak dikenal = kosong', () => {
   assert.deepEqual(subtreeIds(tree, 'p3'), ['p3'])
   assert.deepEqual(subtreeIds(tree, 'tidak-ada'), [])
+})
+
+check('kegiatan ditolak jika kerja sama belum punya prodi terlibat', () => {
+  const message = involvedUnitMessage('kegiatan', [], 'p1')
+  assert.ok(message && message.includes('belum memiliki program studi terlibat'))
+})
+check('kegiatan dan peserta ditolak jika unit bukan prodi terlibat', () => {
+  assert.ok(involvedUnitMessage('kegiatan', ['p1'], 'p2')?.includes('Unit kegiatan'))
+  assert.ok(involvedUnitMessage('peserta', ['p1'], 'p2')?.includes('Unit peserta'))
+})
+check('prodi terlibat lolos', () => {
+  assert.equal(involvedUnitMessage('kegiatan', ['p1', 'p2'], 'p2'), null)
+  assert.equal(involvedUnitMessage('peserta', ['p1'], 'p1'), null)
 })
 
 console.log(`${passed} tes lolos.`)

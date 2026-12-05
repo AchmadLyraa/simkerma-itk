@@ -4,8 +4,12 @@ import { useEffect, useState } from 'react'
 import { ActionModal, DataTable, EmptyState, ModulePage, type FormField } from '@/components/module-page'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Pagination, usePagination } from '@/components/pagination'
-import { createActivity, getActivitiesByCooperation, updateActivity } from '@/app/actions/activities'
-import { getScopedOrganizationalUnits } from '@/app/actions/organizational-units'
+import {
+  createActivity,
+  getActivitiesByCooperation,
+  getInvolvedUnitOptions,
+  updateActivity,
+} from '@/app/actions/activities'
 import { errorMessage } from '@/lib/error-message'
 import { getCurrentUser } from '@/app/actions/auth'
 import { canInputRole } from '@/lib/roles'
@@ -31,7 +35,8 @@ const toInputDate = (value?: Date | string | null) =>
 
 export default function CooperationActivitiesPage({ params }: { params: Promise<{ id: string }> }) {
   const [rows, setRows] = useState<any[]>([])
-  const [units, setUnits] = useState<any[]>([])
+  const [units, setUnits] = useState<{ id: string; name: string }[]>([])
+  const [unitsLoaded, setUnitsLoaded] = useState(false)
   const [id, setId] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState<any>(null)
@@ -68,8 +73,27 @@ export default function CooperationActivitiesPage({ params }: { params: Promise<
     getCurrentUser()
       .then((user) => setRole(user ? String(user.role) : null))
       .catch(() => setRole(null))
-    getScopedOrganizationalUnits().then(setUnits).catch(() => setUnits([]))
   }, [params])
+
+  // Unit kegiatan hanya program studi terlibat dalam kerja sama ini (yang ada di scope akun).
+  useEffect(() => {
+    if (!id) return
+    let active = true
+    getInvolvedUnitOptions(id)
+      .then((data) => {
+        if (!active) return
+        setUnits(data)
+        setUnitsLoaded(true)
+      })
+      .catch(() => {
+        if (!active) return
+        setUnits([])
+        setUnitsLoaded(true)
+      })
+    return () => {
+      active = false
+    }
+  }, [id])
 
   const baseFields: FormField[] = [
     { name: 'activityType', label: 'Jenis kegiatan (mis. Magang, MBKM, Penelitian)', required: true },
@@ -83,9 +107,10 @@ export default function CooperationActivitiesPage({ params }: { params: Promise<
     baseFields[1],
     {
       name: 'organizationalUnitId',
-      label: 'Unit organisasi',
-      options: units.map((x) => ({ label: `${x.name} (${x.type})`, value: x.id })),
+      label: 'Program studi pelaksana',
+      options: units.map((x) => ({ label: x.name, value: x.id })),
       required: true,
+      helpText: 'Hanya program studi yang terlibat dalam kerja sama ini.',
     },
     ...baseFields.slice(2),
   ]
@@ -125,6 +150,12 @@ export default function CooperationActivitiesPage({ params }: { params: Promise<
             : undefined
         }
       >
+        {canCreate && unitsLoaded && units.length === 0 && (
+          <p className="mb-4 rounded-lg border bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
+            Belum ada program studi terlibat yang dapat Anda pakai pada kerja sama ini. Kegiatan hanya
+            dapat ditambahkan untuk program studi yang dicentang terlibat pada kerja sama.
+          </p>
+        )}
         {rows.length > 0 ? (
           <DataTable
             columns={['Kegiatan', 'Unit pelaksana', 'Periode', 'Peserta', 'Dokumen', 'Status', 'Aksi']}
@@ -144,8 +175,22 @@ export default function CooperationActivitiesPage({ params }: { params: Promise<
                   {formatDate(row.startDate)} – {formatDate(row.endDate)}
                 </span>
               ),
-              Peserta: row._count?.participants ?? 0,
-              Dokumen: row._count?.documents ?? 0,
+              Peserta: (
+                <Link
+                  className="font-medium text-primary hover:underline"
+                  href={`/activities/${row.id}/participants`}
+                >
+                  {row._count?.participants ?? 0}
+                </Link>
+              ),
+              Dokumen: (
+                <Link
+                  className="font-medium text-primary hover:underline"
+                  href={`/activities/${row.id}/documents`}
+                >
+                  {row._count?.documents ?? 0}
+                </Link>
+              ),
               Status: (
                 <span
                   className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${statusClass[row.status] ?? 'bg-muted text-muted-foreground ring-border'}`}

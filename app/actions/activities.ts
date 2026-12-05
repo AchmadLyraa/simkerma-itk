@@ -10,6 +10,7 @@ import {
 import { writeAuditLog } from '@/lib/audit'
 import { safe } from '@/lib/error-message'
 import { resolvePage, type PaginationInput } from '@/lib/pagination'
+import { involvedUnitMessage } from '@/lib/activity-rules'
 
 type Scope = Awaited<ReturnType<typeof requireScope>>
 
@@ -49,6 +50,30 @@ async function writableActivity(id: string, scope: Scope) {
     throw new Error('FORBIDDEN_SCOPE')
   }
   return { existing, ids }
+}
+
+async function involvedUnitIds(cooperationId: string) {
+  const rows = await prisma.cooperationStudyProgram.findMany({
+    where: { cooperationId },
+    select: { organizationalUnitId: true },
+  })
+  return rows.map((row) => row.organizationalUnitId)
+}
+
+// Pilihan unit untuk form kegiatan dan peserta: prodi terlibat yang berada di scope akun.
+export async function getInvolvedUnitOptions(cooperationId: string) {
+  const scope = await requireScope()
+  const ids = await scopedOrganizationalUnitIds(scope)
+  const rows = await prisma.cooperationStudyProgram.findMany({
+    where: {
+      cooperationId,
+      ...(ids ? { organizationalUnitId: { in: ids } } : {}),
+    },
+    select: { organizationalUnit: { select: { id: true, name: true } } },
+  })
+  return rows
+    .map((row) => row.organizationalUnit)
+    .sort((a, b) => a.name.localeCompare(b.name))
 }
 
 export async function getActivitiesByCooperation(
@@ -144,6 +169,9 @@ export async function createActivity(input: ActivityInput) {
       select: { id: true },
     })
     if (!cooperation) throw new Error('NOT_FOUND')
+    const involved = await involvedUnitIds(input.cooperationId)
+    const involvedMessage = involvedUnitMessage('kegiatan', involved, input.organizationalUnitId)
+    if (involvedMessage) throw new Error(involvedMessage)
     if (!input.activityName?.trim() || !input.activityType?.trim()) {
       throw new Error('Jenis dan nama kegiatan wajib diisi')
     }
@@ -211,7 +239,7 @@ export async function addParticipant(input: ParticipantInput) {
     const ids = await scopedOrganizationalUnitIds(scope)
     const activity = await prisma.cooperationActivity.findUnique({
       where: { id: input.activityId },
-      select: { id: true, organizationalUnitId: true },
+      select: { id: true, organizationalUnitId: true, cooperationId: true },
     })
     if (!activity) throw new Error('NOT_FOUND')
     if (
@@ -221,6 +249,9 @@ export async function addParticipant(input: ParticipantInput) {
     ) {
       throw new Error('FORBIDDEN_SCOPE')
     }
+    const involved = await involvedUnitIds(activity.cooperationId)
+    const involvedMessage = involvedUnitMessage('peserta', involved, input.organizationalUnitId)
+    if (involvedMessage) throw new Error(involvedMessage)
     if (!input.name?.trim() || !input.identityNumber?.trim()) {
       throw new Error('Nama dan nomor identitas wajib diisi')
     }

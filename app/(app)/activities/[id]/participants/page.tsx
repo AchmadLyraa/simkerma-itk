@@ -12,9 +12,9 @@ import {
   addParticipant,
   getActivityInfo,
   getActivityParticipants,
+  getInvolvedUnitOptions,
   removeParticipant,
 } from '@/app/actions/activities'
-import { getScopedOrganizationalUnits } from '@/app/actions/organizational-units'
 import { errorMessage } from '@/lib/error-message'
 import { getCurrentUser } from '@/app/actions/auth'
 import { canInputRole } from '@/lib/roles'
@@ -53,15 +53,19 @@ export default function ParticipantsPage({ params }: { params: Promise<{ id: str
     params.then(({ id }) => {
       setId(id)
       getActivityInfo(id)
-        .then(setInfo)
-        .catch(() => setInfo(null))
+        .then((data) => {
+          setInfo(data)
+          // Unit peserta hanya program studi terlibat dalam kerja sama (yang ada di scope akun).
+          return getInvolvedUnitOptions(data.cooperation.id).then(setUnits)
+        })
+        .catch(() => {
+          setInfo(null)
+          setUnits([])
+        })
     })
     getCurrentUser()
       .then((user) => setRole(user ? String(user.role) : null))
       .catch(() => setRole(null))
-    getScopedOrganizationalUnits()
-      .then(setUnits)
-      .catch(() => setUnits([]))
   }, [params])
 
   return (
@@ -90,12 +94,13 @@ export default function ParticipantsPage({ params }: { params: Promise<{ id: str
                 },
                 {
                   name: 'organizationalUnitId',
-                  label: 'Unit organisasi',
+                  label: 'Program studi asal',
                   options: units.map((x) => ({
-                    label: `${x.name} (${x.type})`,
+                    label: x.name,
                     value: x.id,
                   })),
                   required: true,
+                  helpText: 'Hanya program studi yang terlibat dalam kerja sama ini.',
                 },
               ]
             : undefined
