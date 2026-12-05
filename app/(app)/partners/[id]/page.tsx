@@ -1,9 +1,12 @@
 'use client'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
+import { Download } from 'lucide-react'
 import { getPartnerDetail } from '@/app/actions/partner-overview'
+import { exportPartnerDetail } from '@/app/actions/exports'
 import { DataTable, EmptyState, ModulePage } from '@/components/module-page'
-import { buttonVariants } from '@/components/ui/button'
+import { Button, buttonVariants } from '@/components/ui/button'
+import { downloadXlsx } from '@/lib/download-excel'
 import { DocumentLink } from '@/components/document-link'
 import { ExpiryBadge } from '@/components/expiry-badge'
 import { ValidationBadge } from '@/components/validation-badge'
@@ -52,6 +55,7 @@ function Section({
 export default function PartnerDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const [row, setRow] = useState<Detail | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [exporting, setExporting] = useState(false)
 
   useEffect(() => {
     params.then(({ id }) =>
@@ -64,6 +68,21 @@ export default function PartnerDetailPage({ params }: { params: Promise<{ id: st
     )
   }, [params])
 
+  async function exportExcel() {
+    if (!row) return
+    setExporting(true)
+    try {
+      const result = await exportPartnerDetail(row.id)
+      if (!result.ok) {
+        setError(result.error)
+        return
+      }
+      downloadXlsx(result.data.base64, result.data.filename)
+    } finally {
+      setExporting(false)
+    }
+  }
+
   return (
     <ModulePage
       title={row?.name ?? 'Detail mitra'}
@@ -74,6 +93,18 @@ export default function PartnerDetailPage({ params }: { params: Promise<{ id: st
       }
       backHref="/cooperations"
       backLabel="Daftar kerja sama"
+      headerActions={
+        row && (
+          <Button
+            variant="outline"
+            onClick={exportExcel}
+            loading={exporting}
+          >
+            {!exporting && <Download />}
+            Ekspor Excel
+          </Button>
+        )
+      }
     >
       {error && (
         <p className="mb-4 rounded-lg border border-destructive/20 bg-destructive/5 px-3 py-2 text-sm text-destructive">

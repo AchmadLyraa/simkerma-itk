@@ -1,11 +1,14 @@
 'use client'
 import Link from 'next/link'
 import { FormEvent, useEffect, useRef, useState } from 'react'
+import { Download } from 'lucide-react'
 import { DataTable, EmptyState } from '@/components/module-page'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { inputClass } from '@/components/ui/field-styles'
 import { Pagination } from '@/components/pagination'
 import { getPartnerOverview } from '@/app/actions/partner-overview'
+import { exportPartnerOverviewDocuments } from '@/app/actions/exports'
+import { downloadXlsx } from '@/lib/download-excel'
 import { getPartnerCategories } from '@/app/actions/partners'
 import { getCooperationFilterOptions } from '@/app/actions/cooperations'
 import { errorMessage } from '@/lib/error-message'
@@ -81,6 +84,7 @@ export function PartnerOverviewTable() {
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [total, setTotal] = useState(0)
   const [error, setError] = useState<string | null>(null)
+  const [exporting, setExporting] = useState(false)
   const requestId = useRef(0)
 
   // Jawaban lama yang datang terlambat diabaikan.
@@ -117,6 +121,21 @@ export function PartnerOverviewTable() {
     event.preventDefault()
     setApplied(draft)
     setPage(1)
+  }
+
+  // Mengekspor filter yang sedang diterapkan (yang tampil di daftar), bukan isian yang belum diterapkan.
+  async function exportExcel() {
+    setExporting(true)
+    try {
+      const result = await exportPartnerOverviewDocuments(applied)
+      if (!result.ok) {
+        setError(result.error)
+        return
+      }
+      downloadXlsx(result.data.base64, result.data.filename)
+    } finally {
+      setExporting(false)
+    }
   }
 
   return (
@@ -172,6 +191,16 @@ export function PartnerOverviewTable() {
             }}
           >
             Reset
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            loading={exporting}
+            onClick={exportExcel}
+          >
+            {!exporting && <Download />}
+            Ekspor Excel
           </Button>
           <p className="ml-auto text-xs text-muted-foreground">{total} mitra</p>
         </div>

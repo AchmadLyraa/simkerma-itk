@@ -253,14 +253,16 @@ export default function CooperationsPage() {
       error={error}
       fields={canCreate ? fields : undefined}
       headerActions={
-        <Button
-          variant="outline"
-          onClick={exportExcel}
-          loading={exporting}
-        >
-          {!exporting && <Download />}
-          Ekspor Excel
-        </Button>
+        view === 'cooperation' ? (
+          <Button
+            variant="outline"
+            onClick={exportExcel}
+            loading={exporting}
+          >
+            {!exporting && <Download />}
+            Ekspor Excel
+          </Button>
+        ) : undefined
       }
       onSubmit={
         canCreate
