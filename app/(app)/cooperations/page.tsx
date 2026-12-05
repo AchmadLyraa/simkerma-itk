@@ -17,7 +17,7 @@ import { searchPartnerOptions } from '@/app/actions/partners'
 import { RemoteSelect } from '@/components/remote-select'
 import { getScopedOrganizationalUnits } from '@/app/actions/organizational-units'
 import { errorMessage } from '@/lib/error-message'
-import { canInputRole } from '@/lib/roles'
+import { canChooseOwnerUnit, canInputRole } from '@/lib/roles'
 import { DEFAULT_PAGE_SIZE } from '@/lib/pagination'
 import { Pagination } from '@/components/pagination'
 import { PartnerOverviewTable } from '@/components/partner-overview-table'
@@ -203,11 +203,11 @@ export default function CooperationsPage() {
       remote: { search: (q: string) => searchPartnerOptions(q) },
       required: true,
     },
-    ...(role === 'SUPER_ADMIN'
+    ...(canChooseOwnerUnit(role)
       ? [
           {
             name: 'organizationalUnitId',
-            label: 'Unit pemilik',
+            label: 'Unit pengusul',
             options: units.map((x) => ({ label: `${x.name} (${x.type})`, value: x.id })),
             required: true,
           },

@@ -12,6 +12,7 @@ import { writeAuditLog } from '@/lib/audit'
 import { safe } from '@/lib/error-message'
 import { deleteObject } from '@/lib/s3'
 import { buildCooperationFilters, type CooperationFilters } from '@/lib/cooperation-filters'
+import { canChooseOwnerUnit } from '@/lib/roles'
 import { resolvePage, type PaginationInput } from '@/lib/pagination'
 
 type Scope = Awaited<ReturnType<typeof requireScope>>
@@ -163,19 +164,20 @@ export async function createCooperation(input: CooperationInput) {
     const role = String(scope.role)
     if (!canInputCooperation(role)) throw new Error('FORBIDDEN')
 
-    const ownerUnitId = isAdmin(role)
+    const ownerUnitId = canChooseOwnerUnit(role)
       ? input.organizationalUnitId
       : scope.organizationalUnitId
-    if (!ownerUnitId) throw new Error('Unit pemilik kerja sama wajib diisi')
+    if (!ownerUnitId) throw new Error('Unit pengusul kerja sama wajib diisi')
     if (!input.name?.trim()) throw new Error('Nama kerja sama wajib diisi')
 
     const ids = await scopedOrganizationalUnitIds(scope)
-    if (isAdmin(role)) {
+    if (canChooseOwnerUnit(role)) {
       const unit = await prisma.organizationalUnit.findUnique({
         where: { id: ownerUnitId },
         select: { id: true },
       })
       if (!unit) throw new Error('NOT_FOUND')
+      if (ids && !ids.includes(ownerUnitId)) throw new Error('FORBIDDEN_SCOPE')
     }
 
     const partner = await prisma.partner.findFirst({

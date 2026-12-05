@@ -5,6 +5,7 @@ import {
   pickLatestMou,
   summarizePartnerDocuments,
 } from '../lib/document-rules'
+import { canChooseOwnerUnit, canInputRole, isAutoValidatedRole } from '../lib/roles'
 
 let passed = 0
 function check(name: string, fn: () => void) {
@@ -106,6 +107,25 @@ check('ringkasan mitra: tanpa MOU tervalidasi = status null', () => {
   )
   assert.equal(summary.mouStatus, null)
   assert.equal(summary.pendingCount, 1)
+})
+
+check('LPPM boleh input; role tak dikenal dan kosong tidak', () => {
+  assert.equal(canInputRole('PENGELOLA_LPPM'), true)
+  assert.equal(canInputRole('PENGELOLA_PRODI'), true)
+  assert.equal(canInputRole('ROLE_ASING'), false)
+  assert.equal(canInputRole(null), false)
+})
+check('hanya Super Admin dan LPPM memilih unit pengusul', () => {
+  assert.equal(canChooseOwnerUnit('SUPER_ADMIN'), true)
+  assert.equal(canChooseOwnerUnit('PENGELOLA_LPPM'), true)
+  assert.equal(canChooseOwnerUnit('PENGELOLA_FAKULTAS'), false)
+  assert.equal(canChooseOwnerUnit('PENGELOLA_JURUSAN'), false)
+  assert.equal(canChooseOwnerUnit('PENGELOLA_PRODI'), false)
+})
+check('hanya LPPM yang auto-validasi', () => {
+  assert.equal(isAutoValidatedRole('PENGELOLA_LPPM'), true)
+  assert.equal(isAutoValidatedRole('SUPER_ADMIN'), false)
+  assert.equal(isAutoValidatedRole('PENGELOLA_PRODI'), false)
 })
 
 console.log(`${passed} tes lolos.`)

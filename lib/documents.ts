@@ -3,10 +3,10 @@ import { revalidatePath } from 'next/cache'
 import { prisma } from '@/lib/prisma'
 import {
   canInputCooperation,
-  isAdmin,
   requireScope,
   scopedOrganizationalUnitIds,
 } from '@/lib/rbac'
+import { canChooseOwnerUnit, isAutoValidatedRole } from '@/lib/roles'
 import { writeAuditLog } from '@/lib/audit'
 import { deleteObject, putObject, signedDownloadUrl } from '@/lib/s3'
 import { mouRequirementMessage } from '@/lib/document-rules'
@@ -224,10 +224,20 @@ export async function saveCooperationDocument(scope: Scope, formData: FormData) 
   if (!cooperation) throw new Error('NOT_FOUND')
   const ids = await scopedOrganizationalUnitIds(scope)
   const ownsCooperation = ids === undefined || ids.includes(cooperation.organizationalUnitId)
-  const ownerUnitId = isAdmin(String(scope.role))
-    ? cooperation.organizationalUnitId
+  // Super Admin dan LPPM menginput atas nama unit lain. Kosong = unit pemilik kerja sama.
+  const chooser = canChooseOwnerUnit(String(scope.role))
+  const ownerUnitId = chooser
+    ? text(formData, 'ownerUnitId') || cooperation.organizationalUnitId
     : scope.organizationalUnitId
   if (!ownerUnitId) throw new Error('FORBIDDEN_SCOPE')
+  if (chooser) {
+    const unit = await prisma.organizationalUnit.findUnique({
+      where: { id: ownerUnitId },
+      select: { id: true },
+    })
+    if (!unit) throw new Error('NOT_FOUND')
+    if (ids && !ids.includes(ownerUnitId)) throw new Error('FORBIDDEN_SCOPE')
+  }
 
   const parentDocumentId = text(formData, 'parentDocumentId') || undefined
   if (!ownsCooperation) {
@@ -269,26 +279,50 @@ export async function saveCooperationDocument(scope: Scope, formData: FormData) 
     `cooperations/${cooperationId}`,
   )
 
-    const document = await cleanupOnFailure(filePath, () => prisma.cooperationDocument.create({
-    data: {
-      cooperationId,
-      ownerUnitId,
-      documentType: documentType as 'MOU' | 'PKS' | 'IA',
-      documentNumber: text(formData, 'documentNumber') || undefined,
-      parentDocumentId,
-      renewsDocumentId,
-      title,
-      documentSource: source,
-      fileUrl,
-      filePath,
-      mimeType,
-      fileSize,
-      issueDate,
-      startDate,
-      endDate,
-      uploadedById: scope.userId,
-    },
-  }))
+  // Input LPPM langsung tervalidasi; perpanjangan langsung menandai dokumen lama.
+  const autoValidate = isAutoValidatedRole(String(scope.role))
+  const validatedNow = new Date()
+  const createDocument = () =>
+    prisma.cooperationDocument.create({
+      data: {
+        cooperationId,
+        ownerUnitId,
+        documentType: documentType as 'MOU' | 'PKS' | 'IA',
+        documentNumber: text(formData, 'documentNumber') || undefined,
+        parentDocumentId,
+        renewsDocumentId,
+        title,
+        documentSource: source,
+        fileUrl,
+        filePath,
+        mimeType,
+        fileSize,
+        issueDate,
+        startDate,
+        endDate,
+        uploadedById: scope.userId,
+        ...(autoValidate
+          ? {
+              validationStatus: 'TERVALIDASI' as const,
+              validatedById: scope.userId,
+              validatedAt: validatedNow,
+            }
+          : {}),
+      },
+    })
+  const document = await cleanupOnFailure(filePath, async () => {
+    if (autoValidate && renewsDocumentId) {
+      const [created] = await prisma.$transaction([
+        createDocument(),
+        prisma.cooperationDocument.update({
+          where: { id: renewsDocumentId },
+          data: { supersededAt: validatedNow },
+        }),
+      ])
+      return created
+    }
+    return createDocument()
+  })
   await writeAuditLog({
     userId: scope.userId,
     action: 'document.create',
@@ -296,6 +330,15 @@ export async function saveCooperationDocument(scope: Scope, formData: FormData) 
     entityId: document.id,
     newValue: document,
   })
+  if (autoValidate && renewsDocumentId) {
+    await writeAuditLog({
+      userId: scope.userId,
+      action: 'document.renew',
+      entityType: 'CooperationDocument',
+      entityId: renewsDocumentId,
+      newValue: { renewedBy: document.id, title: document.title },
+    })
+  }
   revalidatePath('/')
   return document
 }
@@ -336,6 +379,13 @@ export async function saveActivityDocument(scope: Scope, formData: FormData) {
       mimeType,
       fileSize,
       uploadedById: scope.userId,
+      ...(isAutoValidatedRole(String(scope.role))
+        ? {
+            validationStatus: 'TERVALIDASI' as const,
+            validatedById: scope.userId,
+            validatedAt: new Date(),
+          }
+        : {}),
     },
   }))
   await writeAuditLog({
