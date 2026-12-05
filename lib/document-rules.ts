@@ -1,9 +1,36 @@
-import { getExpiryStatus } from './document-status'
+import { getExpiryStatus, type ExpiryStatus } from './document-status'
 
 export type RuleDocument = {
   documentType: string
   validationStatus: string
   endDate: Date | string | null
+}
+
+export type PartnerDocument = RuleDocument & {
+  supersededAt: Date | string | null
+}
+
+export type PartnerSummary = {
+  mouStatus: ExpiryStatus | null
+  mouEndDate: Date | string | null
+  pksCount: number
+  iaCount: number
+  pendingCount: number
+}
+
+export const PARTNER_EXPIRY_FILTERS = [
+  'AKTIF',
+  'SEGERA_HABIS',
+  'KRITIS',
+  'KEDALUWARSA',
+  'TANPA_MOU',
+] as const
+
+export type PartnerOverviewFilters = {
+  q?: string
+  categoryId?: string
+  unitId?: string
+  expiry?: string
 }
 
 // "MOU terbaru" = MOU tervalidasi dengan tanggal berakhir paling akhir.
@@ -28,6 +55,22 @@ export function mouRequirementMessage(documentType: string, partnerMouCount: num
   if (documentType === 'MOU') return null
   if (partnerMouCount > 0) return null
   return `${documentType} tidak dapat dibuat: mitra ini belum memiliki MOU. Tambahkan MOU terlebih dahulu.`
+}
+
+// Ringkasan satu mitra dari semua dokumen di semua kerja samanya.
+export function summarizePartnerDocuments(
+  docs: PartnerDocument[],
+  now: Date = new Date(),
+): PartnerSummary {
+  const latestMou = pickLatestMou(docs)
+  const live = docs.filter((d) => d.validationStatus === 'TERVALIDASI' && !d.supersededAt)
+  return {
+    mouStatus: latestMou ? getExpiryStatus(latestMou.endDate, now) : null,
+    mouEndDate: latestMou ? latestMou.endDate : null,
+    pksCount: live.filter((d) => d.documentType === 'PKS').length,
+    iaCount: live.filter((d) => d.documentType === 'IA').length,
+    pendingCount: docs.filter((d) => d.validationStatus === 'MENUNGGU_VALIDASI').length,
+  }
 }
 
 export { getExpiryStatus }

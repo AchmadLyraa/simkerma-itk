@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import { getExpiryStatus } from '../lib/document-status'
-import { mouRequirementMessage, pickLatestMou } from '../lib/document-rules'
+import {
+  mouRequirementMessage,
+  pickLatestMou,
+  summarizePartnerDocuments,
+} from '../lib/document-rules'
 
 let passed = 0
 function check(name: string, fn: () => void) {
@@ -62,6 +66,46 @@ check('PKS dan IA ditolak tanpa MOU', () => {
 check('PKS dan IA lolos jika mitra punya MOU', () => {
   assert.equal(mouRequirementMessage('PKS', 1), null)
   assert.equal(mouRequirementMessage('IA', 2), null)
+})
+
+const full = (
+  documentType: string,
+  validationStatus: string,
+  endDate: Date | null,
+  supersededAt: Date | null = null,
+) => ({ documentType, validationStatus, endDate, supersededAt })
+
+check('ringkasan mitra: MOU terbaru, PKS/IA hidup, menunggu', () => {
+  const summary = summarizePartnerDocuments(
+    [
+      full('MOU', 'TERVALIDASI', new Date(2026, 9, 1), new Date(2026, 10, 1)),
+      full('MOU', 'TERVALIDASI', new Date(2030, 0, 1)),
+      full('PKS', 'TERVALIDASI', new Date(2028, 0, 1)),
+      full('PKS', 'TERVALIDASI', new Date(2027, 0, 1), new Date(2026, 10, 1)),
+      full('PKS', 'MENUNGGU_VALIDASI', new Date(2028, 0, 1)),
+      full('IA', 'TERVALIDASI', null),
+    ],
+    now,
+  )
+  assert.equal(summary.mouStatus, 'AKTIF')
+  assert.equal(summary.pksCount, 1)
+  assert.equal(summary.iaCount, 1)
+  assert.equal(summary.pendingCount, 1)
+})
+check('ringkasan mitra: MOU berakhir 2 bulan = kritis', () => {
+  const summary = summarizePartnerDocuments(
+    [full('MOU', 'TERVALIDASI', new Date(2027, 1, 5))],
+    now,
+  )
+  assert.equal(summary.mouStatus, 'KRITIS')
+})
+check('ringkasan mitra: tanpa MOU tervalidasi = status null', () => {
+  const summary = summarizePartnerDocuments(
+    [full('MOU', 'MENUNGGU_VALIDASI', new Date(2030, 0, 1))],
+    now,
+  )
+  assert.equal(summary.mouStatus, null)
+  assert.equal(summary.pendingCount, 1)
 })
 
 console.log(`${passed} tes lolos.`)
