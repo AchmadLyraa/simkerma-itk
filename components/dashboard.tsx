@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
-import { getDashboardSummary } from '@/app/actions/dashboard'
+import { getDashboardExpiryList, getDashboardSummary } from '@/app/actions/dashboard'
 import {
   Building2,
   Clock,
@@ -12,30 +12,264 @@ import {
   Search,
 } from 'lucide-react'
 import { PageHeader } from '@/components/page-header'
+import { Pagination, usePagination } from '@/components/pagination'
 import { Button } from '@/components/ui/button'
 import { inputClass } from '@/components/ui/field-styles'
 import { cn } from '@/lib/utils'
 import { expiryBadgeClass, expiryLabel, getExpiryStatus } from '@/lib/document-status'
+import type { DashboardFilters } from '@/lib/dashboard-filters'
 
 type DashboardSummary = Awaited<ReturnType<typeof getDashboardSummary>>
+type ExpiryRows = Awaited<ReturnType<typeof getDashboardExpiryList>>['rows']
 
 const formatDate = (value: Date | string) =>
   new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium' }).format(new Date(value))
 
 const cardClass = 'rounded-xl border bg-card shadow-sm'
+const selectClass = cn(inputClass, 'h-9')
+
+function UnitSelect({
+  label,
+  value,
+  onChange,
+  options,
+  disabled,
+}: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  options: { id: string; name: string }[]
+  disabled?: boolean
+}) {
+  return (
+    <label className="grid gap-1.5">
+      <span className="text-xs font-medium text-muted-foreground">{label}</span>
+      <select
+        value={value}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.value)}
+        className={selectClass}
+      >
+        <option value="">Semua</option>
+        {options.map((o) => (
+          <option
+            key={o.id}
+            value={o.id}
+          >
+            {o.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
+// Daftar dokumen kritis atau kedaluwarsa; halaman dimuat dari server, item menuju detail mitra.
+function ExpiryList({
+  kind,
+  filters,
+  title,
+  note,
+  emptyText,
+}: {
+  kind: 'KRITIS' | 'KEDALUWARSA'
+  filters: DashboardFilters
+  title: string
+  note: string
+  emptyText: string
+}) {
+  const [rows, setRows] = useState<ExpiryRows>([])
+  const [total, setTotal] = useState(0)
+  const [error, setError] = useState<string | null>(null)
+  const { page, pageSize, setPage, changePageSize } = usePagination()
+  const filterKey = `${filters.mode ?? ''}|${filters.unitId ?? ''}`
+
+  useEffect(() => {
+    setPage(1)
+  }, [filterKey])
+
+  // Jawaban lama yang datang terlambat diabaikan.
+  useEffect(() => {
+    let active = true
+    getDashboardExpiryList(kind, filters, { page, pageSize })
+      .then((data) => {
+        if (!active) return
+        setRows(data.rows)
+        setTotal(data.total)
+        if (data.page !== page) setPage(data.page)
+        setError(null)
+      })
+      .catch(() => {
+        if (!active) return
+        setRows([])
+        setTotal(0)
+        setError('Daftar tidak dapat dimuat.')
+      })
+    return () => {
+      active = false
+    }
+  }, [kind, filterKey, page, pageSize])
+
+  return (
+    <section className={cn(cardClass, 'mt-6')}>
+      <div className="border-b px-5 py-4">
+        <h2 className="text-base font-semibold">
+          {title}
+          <span className="ml-2 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+            {total}
+          </span>
+        </h2>
+        <p className="mt-1 text-xs text-muted-foreground">{note}</p>
+      </div>
+      <div className="divide-y">
+        {rows.map((item) => {
+          const status = getExpiryStatus(item.endDate)
+          return (
+            <div
+              className="flex items-center gap-4 px-5 py-4"
+              key={item.id}
+            >
+              <div className="hidden size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary sm:grid">
+                <Clock size={16} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <Link
+                  href={`/partners/${item.cooperation.partner.id}`}
+                  className="block truncate text-sm font-medium text-foreground hover:text-primary"
+                >
+                  {item.documentType}: {item.title}
+                </Link>
+                <p className="mt-1 truncate text-xs text-muted-foreground">
+                  {item.cooperation.name} · mitra {item.cooperation.partner.name} ·{' '}
+                  {item.ownerUnit?.name ?? item.cooperation.organizationalUnit.name}
+                </p>
+                <p className="truncate text-xs text-muted-foreground">
+                  berakhir {item.endDate ? formatDate(item.endDate) : '-'}
+                </p>
+              </div>
+              <span
+                className={`inline-flex shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${expiryBadgeClass[status]}`}
+              >
+                {expiryLabel[status]}
+              </span>
+            </div>
+          )
+        })}
+        {rows.length === 0 && (
+          <p className={cn('p-5 text-sm', error ? 'text-destructive' : 'text-muted-foreground')}>
+            {error ?? emptyText}
+          </p>
+        )}
+      </div>
+      {total > 0 && (
+        <div className="border-t p-3">
+          <Pagination
+            page={page}
+            pageSize={pageSize}
+            total={total}
+            onPageChange={setPage}
+            onPageSizeChange={changePageSize}
+          />
+        </div>
+      )}
+    </section>
+  )
+}
+
+// Rekap tahunan: kerja sama per tahun, dengan rentang tahun yang bisa dipilih.
+function YearChart({ rows }: { rows: { year: number; count: number }[] }) {
+  const years = useMemo(() => rows.map((r) => r.year).sort((a, b) => a - b), [rows])
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+
+  // Pilihan yang tidak lagi tersedia setelah filter unit berubah dikembalikan ke "Semua".
+  useEffect(() => {
+    if (from && !years.includes(Number(from))) setFrom('')
+    if (to && !years.includes(Number(to))) setTo('')
+  }, [years, from, to])
+
+  const visible = useMemo(
+    () =>
+      rows
+        .filter(
+          (r) => (!from || r.year >= Number(from)) && (!to || r.year <= Number(to)),
+        )
+        .sort((a, b) => a.year - b.year),
+    [rows, from, to],
+  )
+  const max = Math.max(1, ...visible.map((r) => r.count))
+  const total = visible.reduce((sum, r) => sum + r.count, 0)
+  const yearOptions = years.map((y) => ({ id: String(y), name: String(y) }))
+
+  return (
+    <section className={cn(cardClass, 'mt-6')}>
+      <div className="flex flex-col gap-3 border-b px-5 py-4 md:flex-row md:items-end md:justify-between">
+        <div>
+          <h2 className="text-base font-semibold">Rekap tahunan</h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Jumlah kerja sama per tahun mulai. Total pada rentang terpilih: {total}.
+          </p>
+        </div>
+        <div className="grid grid-cols-2 gap-3 md:w-72">
+          <UnitSelect
+            label="Dari tahun"
+            value={from}
+            onChange={setFrom}
+            options={yearOptions}
+          />
+          <UnitSelect
+            label="Sampai tahun"
+            value={to}
+            onChange={setTo}
+            options={yearOptions}
+          />
+        </div>
+      </div>
+      <div className="space-y-2 px-5 py-4">
+        {visible.map((row) => (
+          <div
+            key={row.year}
+            className="flex items-center gap-3 text-xs"
+          >
+            <span className="w-10 shrink-0 text-muted-foreground">{row.year}</span>
+            <div className="h-5 min-w-0 flex-1 rounded bg-muted">
+              <div
+                className="h-5 rounded bg-primary"
+                style={{ width: `${Math.max(2, (row.count / max) * 100)}%` }}
+              />
+            </div>
+            <strong className="w-8 shrink-0 text-right">{row.count}</strong>
+          </div>
+        ))}
+        {visible.length === 0 && (
+          <p className="text-sm text-muted-foreground">Tidak ada data pada rentang ini.</p>
+        )}
+      </div>
+    </section>
+  )
+}
 
 export default function Dashboard() {
   const [summary, setSummary] = useState<DashboardSummary | null>(null)
   const [mode, setMode] = useState<'mine' | 'all'>('mine')
+  const [facultyId, setFacultyId] = useState('')
+  const [departmentId, setDepartmentId] = useState('')
+  const [prodiId, setProdiId] = useState('')
   const [loading, setLoading] = useState(false)
   const [query, setQuery] = useState('')
   const [error, setError] = useState<string | null>(null)
 
-  // Awalnya selalu "Scope saya"; jawaban lama yang datang terlambat diabaikan.
+  const unitId = prodiId || departmentId || facultyId
+  const filters = useMemo<DashboardFilters>(
+    () => ({ mode, unitId: unitId || undefined }),
+    [mode, unitId],
+  )
+
+  // Awalnya selalu scope akun; jawaban lama yang datang terlambat diabaikan.
   useEffect(() => {
     let active = true
     setLoading(true)
-    getDashboardSummary(mode)
+    getDashboardSummary(filters)
       .then((data) => {
         if (!active) return
         setSummary(data)
@@ -50,7 +284,7 @@ export default function Dashboard() {
     return () => {
       active = false
     }
-  }, [mode])
+  }, [filters])
 
   const partners = useMemo(() => {
     const rows = summary?.recentPartners ?? []
@@ -78,10 +312,31 @@ export default function Dashboard() {
     )
   }
 
+  const clearUnits = () => {
+    setFacultyId('')
+    setDepartmentId('')
+    setProdiId('')
+  }
+  const pickMode = (next: 'mine' | 'all') => {
+    clearUnits()
+    setMode(next)
+  }
+
+  const options = summary.unitOptions
+  const faculties = options.filter((o) => o.type === 'FACULTY')
+  const departments = facultyId
+    ? options.filter((o) => o.type === 'DEPARTMENT' && o.parentId === facultyId)
+    : []
+  const prodis = departmentId
+    ? options.filter((o) => o.type === 'STUDY_PROGRAM' && o.parentId === departmentId)
+    : []
+
   const scopeText =
     summary.scope.mode === 'all'
       ? 'seluruh unit ITK'
-      : `${summary.scope.unitName} dan unit di bawahnya`
+      : summary.scope.mode === 'unit'
+        ? `${summary.scope.filterUnitName} dan unit di bawahnya`
+        : `${summary.scope.unitName} dan unit di bawahnya`
 
   const cards = [
     { label: 'Total mitra', value: summary.partners, icon: Building2 },
@@ -119,8 +374,7 @@ export default function Dashboard() {
     },
   ]
 
-  const groups: [string, { name?: string; year?: number; count: number }[]][] = [
-    ['Tahun', summary.byYear],
+  const groups: [string, { name: string; count: number }[]][] = [
     ['Tridharma', summary.byTridharma],
     ['Wilayah', summary.byRegion],
     ['Kategori mitra', summary.byCategory],
@@ -138,30 +392,75 @@ export default function Dashboard() {
         title="Ringkasan"
         description={`Mitra, dokumen, kegiatan, dan masa berlaku ${scopeText}.`}
         actions={
-          summary.scope.canToggle && (
+          summary.scope.canToggle ? (
             <div className="flex gap-2">
               <Button
                 type="button"
                 size="sm"
-                variant={mode === 'mine' ? 'default' : 'outline'}
+                variant={!unitId && mode === 'mine' ? 'default' : 'outline'}
                 disabled={loading}
-                onClick={() => setMode('mine')}
+                onClick={() => pickMode('mine')}
               >
                 Scope saya
               </Button>
               <Button
                 type="button"
                 size="sm"
-                variant={mode === 'all' ? 'default' : 'outline'}
+                variant={!unitId && mode === 'all' ? 'default' : 'outline'}
                 disabled={loading}
-                onClick={() => setMode('all')}
+                onClick={() => pickMode('all')}
               >
                 Seluruh ITK
               </Button>
             </div>
+          ) : (
+            unitId && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={loading}
+                onClick={clearUnits}
+              >
+                Reset filter
+              </Button>
+            )
           )
         }
       />
+
+      <section className={cn(cardClass, 'mb-6 p-4')}>
+        <p className="mb-3 text-xs font-medium text-muted-foreground">Filter unit</p>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <UnitSelect
+            label="Fakultas"
+            value={facultyId}
+            options={faculties}
+            onChange={(value) => {
+              setFacultyId(value)
+              setDepartmentId('')
+              setProdiId('')
+            }}
+          />
+          <UnitSelect
+            label="Jurusan"
+            value={departmentId}
+            options={departments}
+            disabled={!facultyId}
+            onChange={(value) => {
+              setDepartmentId(value)
+              setProdiId('')
+            }}
+          />
+          <UnitSelect
+            label="Prodi"
+            value={prodiId}
+            options={prodis}
+            disabled={!departmentId}
+            onChange={setProdiId}
+          />
+        </div>
+      </section>
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {cards.map(({ label, value, icon: Icon }) => (
@@ -198,54 +497,23 @@ export default function Dashboard() {
         </p>
       )}
 
-      <section className={cn(cardClass, 'mt-6')}>
-        <div className="border-b px-5 py-4">
-          <h2 className="text-base font-semibold">Segera berakhir</h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Dokumen tervalidasi yang berakhir dalam 3 bulan (kritis).
-          </p>
-        </div>
-        <div className="divide-y">
-          {summary.expiringDocuments.map((item) => {
-            const status = getExpiryStatus(item.endDate)
-            return (
-              <div
-                className="flex items-center gap-4 px-5 py-4"
-                key={item.id}
-              >
-                <div className="hidden size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary sm:grid">
-                  <Clock size={16} />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <Link
-                    href={`/cooperations/${item.cooperation.id}/documents`}
-                    className="block truncate text-sm font-medium text-foreground hover:text-primary"
-                  >
-                    {item.documentType}: {item.title}
-                  </Link>
-                  <p className="mt-1 truncate text-xs text-muted-foreground">
-                    {item.cooperation.name} · mitra {item.cooperation.partner.name} ·{' '}
-                    {item.ownerUnit?.name ?? item.cooperation.organizationalUnit.name}
-                  </p>
-                  <p className="truncate text-xs text-muted-foreground">
-                    berakhir {item.endDate ? formatDate(item.endDate) : '-'}
-                  </p>
-                </div>
-                <span
-                  className={`inline-flex shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ring-1 ${expiryBadgeClass[status]}`}
-                >
-                  {expiryLabel[status]}
-                </span>
-              </div>
-            )
-          })}
-          {summary.expiringDocuments.length === 0 && (
-            <p className="p-5 text-sm text-muted-foreground">
-              Tidak ada dokumen yang berakhir dalam 3 bulan.
-            </p>
-          )}
-        </div>
-      </section>
+      <YearChart rows={summary.byYear} />
+
+      <ExpiryList
+        kind="KRITIS"
+        filters={filters}
+        title="Segera berakhir"
+        note="Dokumen tervalidasi yang berakhir dalam 3 bulan (kritis). Klik untuk membuka detail mitra."
+        emptyText="Tidak ada dokumen yang berakhir dalam 3 bulan."
+      />
+
+      <ExpiryList
+        kind="KEDALUWARSA"
+        filters={filters}
+        title="Kedaluwarsa"
+        note="Dokumen tervalidasi yang sudah melewati tanggal berakhir dan belum diperpanjang."
+        emptyText="Tidak ada dokumen kedaluwarsa."
+      />
 
       {summary.breakdown.length > 0 && (
         <section className={cn(cardClass, 'mt-6')}>
@@ -319,7 +587,14 @@ export default function Dashboard() {
                   key={partner.id}
                   className="hover:bg-muted/40"
                 >
-                  <td className="px-5 py-3 font-medium">{partner.name}</td>
+                  <td className="px-5 py-3 font-medium">
+                    <Link
+                      href={`/partners/${partner.id}`}
+                      className="hover:text-primary"
+                    >
+                      {partner.name}
+                    </Link>
+                  </td>
                   <td className="px-5 py-3">{partner.category?.name ?? '-'}</td>
                   <td className="px-5 py-3">{partner.contacts[0]?.name ?? '-'}</td>
                   <td className="px-5 py-3">{formatDate(partner.updatedAt)}</td>
@@ -340,7 +615,7 @@ export default function Dashboard() {
         </div>
       </section>
 
-      <section className="mt-6 grid gap-4 md:grid-cols-3 xl:grid-cols-5">
+      <section className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         {groups.map(([label, values]) => (
           <div
             key={label}
@@ -351,11 +626,9 @@ export default function Dashboard() {
               {values.map((value) => (
                 <div
                   className="flex justify-between gap-3 text-xs"
-                  key={`${value.name ?? value.year}`}
+                  key={value.name}
                 >
-                  <span className="min-w-0 truncate text-muted-foreground">
-                    {value.name ?? value.year}
-                  </span>
+                  <span className="min-w-0 truncate text-muted-foreground">{value.name}</span>
                   <strong className="shrink-0">{value.count}</strong>
                 </div>
               ))}

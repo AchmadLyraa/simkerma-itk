@@ -88,3 +88,20 @@ export function breakdownByChild(
     .sort((a, b) => a.name.localeCompare(b.name))
   return own.active + own.inactive > 0 ? [own, ...sorted] : sorted
 }
+
+// Id sebuah unit beserta seluruh turunannya. Id tak dikenal = [].
+export function subtreeIds(units: UnitNode[], unitId: string): string[] {
+  if (!units.some((u) => u.id === unitId)) return []
+  const included = new Set<string>([unitId])
+  let changed = true
+  while (changed) {
+    changed = false
+    for (const unit of units) {
+      if (unit.parentId && included.has(unit.parentId) && !included.has(unit.id)) {
+        included.add(unit.id)
+        changed = true
+      }
+    }
+  }
+  return [...included]
+}

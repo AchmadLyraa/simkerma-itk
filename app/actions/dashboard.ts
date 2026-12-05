@@ -3,7 +3,9 @@
 import { prisma } from '@/lib/prisma'
 import { requireScope, scopedOrganizationalUnitIds } from '@/lib/rbac'
 import { CRITICAL_MONTHS, WARNING_MONTHS, addMonths } from '@/lib/document-status'
-import { breakdownByChild } from '@/lib/org-tree'
+import { breakdownByChild, subtreeIds, type UnitNode } from '@/lib/org-tree'
+import { resolvePage, type PaginationInput } from '@/lib/pagination'
+import type { DashboardFilters } from '@/lib/dashboard-filters'
 
 type NameRow = { id: string; name: string }
 type CountRow = { id: string; count: number }
@@ -15,6 +17,78 @@ type PartnerWhere = NonNullable<Parameters<typeof prisma.partner.count>[0]>['whe
 function withNames(names: NameRow[], counts: CountRow[]) {
   const nameById = new Map(names.map((n) => [n.id, n.name]))
   return counts.map((c) => ({ name: nameById.get(c.id) ?? c.id, count: c.count }))
+}
+
+// Urutan penentuan scope: unit pilihan > "seluruh ITK" > scope akun.
+// Akun yang scope-nya sudah seluruh ITK tidak punya pilihan "mine" (canToggle = false).
+async function resolveDashboardScope(filters: DashboardFilters) {
+  const scope = await requireScope()
+  const ownIds = await scopedOrganizationalUnitIds(scope)
+  const units: UnitNode[] = await prisma.organizationalUnit.findMany({
+    select: { id: true, name: true, type: true, parentId: true },
+  })
+  const covers = ownIds === undefined || ownIds.length >= units.length
+  const root = units.find((u) => u.type === 'INSTITUTION' && !u.parentId)
+  const ownUnit = units.find((u) => u.id === scope.organizationalUnitId)
+  const picked = filters.unitId ? units.find((u) => u.id === filters.unitId) : undefined
+
+  if (picked) {
+    return {
+      units,
+      ownUnit,
+      canToggle: !covers,
+      mode: 'unit' as const,
+      ids: subtreeIds(units, picked.id) as string[] | undefined,
+      base: picked as UnitNode | undefined,
+    }
+  }
+  if (filters.mode === 'all' || covers) {
+    return {
+      units,
+      ownUnit,
+      canToggle: !covers,
+      mode: 'all' as const,
+      ids: undefined as string[] | undefined,
+      base: root,
+    }
+  }
+  return {
+    units,
+    ownUnit,
+    canToggle: true,
+    mode: 'mine' as const,
+    ids: ownIds as string[] | undefined,
+    base: ownUnit,
+  }
+}
+
+// Dokumen dihitung ke unit pengusul, atau unit pemilik kerja sama jika unit pengusul kosong.
+function buildScopeWhere(ids: string[] | undefined) {
+  const documentUnit: NonNullable<DocumentWhere> = ids
+    ? {
+        OR: [
+          { ownerUnitId: { in: ids } },
+          { ownerUnitId: null, cooperation: { organizationalUnitId: { in: ids } } },
+        ],
+      }
+    : {}
+  const cooperationWhere: NonNullable<CooperationWhere> = ids
+    ? { organizationalUnitId: { in: ids } }
+    : {}
+  const activityWhere: NonNullable<ActivityWhere> = ids
+    ? { organizationalUnitId: { in: ids } }
+    : {}
+  const partnerWhere: NonNullable<PartnerWhere> = {
+    isActive: true,
+    ...(ids ? { organizationalUnitId: { in: ids } } : {}),
+  }
+  return { documentUnit, cooperationWhere, activityWhere, partnerWhere }
+}
+
+// Hanya dokumen tervalidasi yang dipantau, dan yang sudah diperpanjang tidak dihitung.
+const validatedLive = {
+  validationStatus: 'TERVALIDASI' as const,
+  supersededAt: null,
 }
 
 // Jumlah kerja sama per tahun (startDate, jika kosong createdAt), dihitung di database.
@@ -62,53 +136,57 @@ async function cooperationsByYear(base: NonNullable<CooperationWhere>) {
   return counts.filter((row) => row.count > 0)
 }
 
-// Baca terbuka. mode 'mine' = unit akun dan turunannya; 'all' = seluruh ITK.
-// Akun yang scope-nya sudah seluruh ITK selalu memakai 'all' (canToggle = false).
-export async function getDashboardSummary(mode: 'mine' | 'all' = 'mine') {
-  const scope = await requireScope()
-  const ownIds = await scopedOrganizationalUnitIds(scope)
-  const units = await prisma.organizationalUnit.findMany({
-    select: { id: true, name: true, type: true, parentId: true },
+// Daftar dokumen kritis (3 bulan atau kurang) atau kedaluwarsa, dipaginasi di server.
+// Baca terbuka; ikut filter unit yang sama dengan ringkasan.
+export async function getDashboardExpiryList(
+  kind: 'KRITIS' | 'KEDALUWARSA',
+  filters: DashboardFilters = {},
+  pagination: PaginationInput = {},
+) {
+  const { ids } = await resolveDashboardScope(filters)
+  const { documentUnit } = buildScopeWhere(ids)
+  const now = new Date()
+  const in3 = addMonths(now, CRITICAL_MONTHS)
+  const critical = kind === 'KRITIS'
+  const where: NonNullable<DocumentWhere> = {
+    ...validatedLive,
+    ...documentUnit,
+    endDate: critical ? { gte: now, lte: in3 } : { lt: now },
+  }
+  const total = await prisma.cooperationDocument.count({ where })
+  const { page, pageSize, skip, take } = resolvePage(pagination, total)
+  const rows = await prisma.cooperationDocument.findMany({
+    where,
+    select: {
+      id: true,
+      title: true,
+      documentType: true,
+      endDate: true,
+      ownerUnit: { select: { name: true } },
+      cooperation: {
+        select: {
+          id: true,
+          name: true,
+          partner: { select: { id: true, name: true } },
+          organizationalUnit: { select: { name: true } },
+        },
+      },
+    },
+    orderBy: [{ endDate: critical ? 'asc' : 'desc' }, { id: 'asc' }],
+    skip,
+    take,
   })
+  return { rows, total, page, pageSize }
+}
 
-  const covers = ownIds === undefined || ownIds.length >= units.length
-  const canToggle = !covers
-  // undefined = tanpa batas unit (seluruh ITK).
-  const ids = mode === 'all' || covers ? undefined : ownIds
-
-  const root = units.find((u) => u.type === 'INSTITUTION' && !u.parentId)
-  const ownUnit = units.find((u) => u.id === scope.organizationalUnitId)
-  const baseUnitId = ids === undefined ? (root?.id ?? null) : (ownUnit?.id ?? null)
+// Baca terbuka. Lihat resolveDashboardScope untuk aturan scope.
+export async function getDashboardSummary(filters: DashboardFilters = {}) {
+  const { units, ownUnit, canToggle, mode, ids, base } = await resolveDashboardScope(filters)
+  const { documentUnit, cooperationWhere, activityWhere, partnerWhere } = buildScopeWhere(ids)
 
   const now = new Date()
   const in3 = addMonths(now, CRITICAL_MONTHS)
   const in6 = addMonths(now, WARNING_MONTHS)
-
-  // Dokumen: unit pengusul, atau unit pemilik kerja sama jika unit pengusul kosong.
-  const documentUnit: NonNullable<DocumentWhere> = ids
-    ? {
-        OR: [
-          { ownerUnitId: { in: ids } },
-          { ownerUnitId: null, cooperation: { organizationalUnitId: { in: ids } } },
-        ],
-      }
-    : {}
-  const cooperationWhere: NonNullable<CooperationWhere> = ids
-    ? { organizationalUnitId: { in: ids } }
-    : {}
-  const activityWhere: NonNullable<ActivityWhere> = ids
-    ? { organizationalUnitId: { in: ids } }
-    : {}
-  const partnerWhere: NonNullable<PartnerWhere> = {
-    isActive: true,
-    ...(ids ? { organizationalUnitId: { in: ids } } : {}),
-  }
-
-  // Hanya dokumen tervalidasi yang dipantau, dan yang sudah diperpanjang tidak dihitung.
-  const validatedLive = {
-    validationStatus: 'TERVALIDASI' as const,
-    supersededAt: null,
-  }
 
   const [
     partners,
@@ -122,7 +200,6 @@ export async function getDashboardSummary(mode: 'mine' | 'all' = 'mine') {
     docNoDate,
     pendingDocs,
     pendingActivityDocs,
-    expiringDocuments,
     recentPartners,
     byYear,
     byTridharma,
@@ -158,27 +235,6 @@ export async function getDashboardSummary(mode: 'mine' | 'all' = 'mine') {
         validationStatus: 'MENUNGGU_VALIDASI',
         ...(ids ? { activity: { organizationalUnitId: { in: ids } } } : {}),
       },
-    }),
-    // "Segera berakhir" di dashboard = kritis (3 bulan atau kurang).
-    prisma.cooperationDocument.findMany({
-      where: { ...validatedLive, ...documentUnit, endDate: { gte: now, lte: in3 } },
-      select: {
-        id: true,
-        title: true,
-        documentType: true,
-        endDate: true,
-        ownerUnit: { select: { name: true } },
-        cooperation: {
-          select: {
-            id: true,
-            name: true,
-            partner: { select: { name: true } },
-            organizationalUnit: { select: { name: true } },
-          },
-        },
-      },
-      orderBy: { endDate: 'asc' },
-      take: 10,
     }),
     prisma.partner.findMany({
       where: partnerWhere,
@@ -243,10 +299,10 @@ export async function getDashboardSummary(mode: 'mine' | 'all' = 'mine') {
     }),
   ])
 
-  const breakdown = baseUnitId
+  const breakdown = base
     ? breakdownByChild(
         units,
-        baseUnitId,
+        base.id,
         breakdownDocs.map((d) => ({
           unitId: d.ownerUnitId ?? d.cooperation.organizationalUnitId,
           endDate: d.endDate,
@@ -257,11 +313,16 @@ export async function getDashboardSummary(mode: 'mine' | 'all' = 'mine') {
 
   return {
     scope: {
-      mode: ids === undefined ? ('all' as const) : ('mine' as const),
+      mode,
       canToggle,
       unitName: ownUnit?.name ?? 'unit Anda',
+      filterUnitName: mode === 'unit' ? (base?.name ?? '') : '',
     },
-    breakdownBase: units.find((u) => u.id === baseUnitId)?.name ?? '',
+    // Pilihan filter bertingkat: fakultas, jurusan, prodi.
+    unitOptions: units
+      .filter((u) => u.type !== 'INSTITUTION')
+      .sort((a, b) => a.name.localeCompare(b.name)),
+    breakdownBase: base?.name ?? '',
     breakdown,
     partners,
     cooperations,
@@ -275,7 +336,6 @@ export async function getDashboardSummary(mode: 'mine' | 'all' = 'mine') {
       expired: docExpired,
       noDate: docNoDate,
     },
-    expiringDocuments,
     recentPartners,
     byYear,
     byTridharma: withNames(

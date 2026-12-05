@@ -6,7 +6,7 @@ import {
   summarizePartnerDocuments,
 } from '../lib/document-rules'
 import { canChooseOwnerUnit, canInputRole, isAutoValidatedRole } from '../lib/roles'
-import { breakdownByChild, studyProgramsUnder } from '../lib/org-tree'
+import { breakdownByChild, studyProgramsUnder, subtreeIds } from '../lib/org-tree'
 
 let passed = 0
 function check(name: string, fn: () => void) {
@@ -192,6 +192,14 @@ check('rincian Institut: per fakultas, tanpa baris langsung jika kosong', () => 
 })
 check('rincian prodi tanpa unit anak = kosong', () => {
   assert.deepEqual(breakdownByChild(tree, 'p1', [{ unitId: 'p1', endDate: future }], now), [])
+})
+
+check('subtreeIds: fakultas = dirinya + semua turunan', () => {
+  assert.deepEqual(subtreeIds(tree, 'f1').sort(), ['d1', 'f1', 'p1', 'p2'])
+})
+check('subtreeIds: prodi = dirinya, id tak dikenal = kosong', () => {
+  assert.deepEqual(subtreeIds(tree, 'p3'), ['p3'])
+  assert.deepEqual(subtreeIds(tree, 'tidak-ada'), [])
 })
 
 console.log(`${passed} tes lolos.`)
