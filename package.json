@@ -13,7 +13,8 @@
     "prisma:migrate:prod": "prisma migrate deploy",
     "prisma:studio": "prisma studio",
     "prisma:seed": "tsx prisma/seed.ts",
-    "db:reset": "prisma migrate reset"
+    "db:reset": "prisma migrate reset",
+    "test:rules": "tsx scripts/test-rules.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1146.0",

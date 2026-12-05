@@ -9,6 +9,7 @@ import {
 } from '@/lib/rbac'
 import { writeAuditLog } from '@/lib/audit'
 import { deleteObject, putObject, signedDownloadUrl } from '@/lib/s3'
+import { mouRequirementMessage } from '@/lib/document-rules'
 
 type Scope = Awaited<ReturnType<typeof requireScope>>
 export type DocumentSource = 'LINK' | 'UPLOAD'
@@ -174,6 +175,25 @@ async function inSameFaculty(writerUnitId: string, ownerUnitId: string) {
   return facultyOf(writerUnitId) === ownerFaculty
 }
 
+// PKS dan IA hanya boleh dibuat jika mitra punya MOU (belum ditolak) di kerja sama mana pun.
+async function checkPartnerHasMou(cooperationId: string, documentType: string) {
+  if (documentType === 'MOU') return
+  const cooperation = await prisma.cooperation.findUnique({
+    where: { id: cooperationId },
+    select: { partnerId: true },
+  })
+  if (!cooperation) throw new Error('NOT_FOUND')
+  const mouCount = await prisma.cooperationDocument.count({
+    where: {
+      documentType: 'MOU',
+      validationStatus: { not: 'DITOLAK' },
+      cooperation: { partnerId: cooperation.partnerId },
+    },
+  })
+  const message = mouRequirementMessage(documentType, mouCount)
+  if (message) throw new Error(message)
+}
+
 export async function saveCooperationDocument(scope: Scope, formData: FormData) {
   if (!canInputCooperation(String(scope.role))) throw new Error('FORBIDDEN')
   const cooperationId = text(formData, 'cooperationId')
@@ -241,6 +261,7 @@ export async function saveCooperationDocument(scope: Scope, formData: FormData) 
     startDate,
     endDate,
   })
+  await checkPartnerHasMou(cooperationId, documentType)
 
   const { fileUrl, filePath, mimeType, fileSize } = await readFileInput(
     formData,
