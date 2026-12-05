@@ -18,6 +18,7 @@ import { inputClass } from '@/components/ui/field-styles'
 import { cn } from '@/lib/utils'
 import { expiryBadgeClass, expiryLabel, getExpiryStatus } from '@/lib/document-status'
 import type { DashboardFilters } from '@/lib/dashboard-filters'
+import { BarChart, ColumnChart, DonutChart, SplitBar } from '@/components/charts'
 
 type DashboardSummary = Awaited<ReturnType<typeof getDashboardSummary>>
 type ExpiryRows = Awaited<ReturnType<typeof getDashboardExpiryList>>['rows']
@@ -197,7 +198,6 @@ function YearChart({ rows }: { rows: { year: number; count: number }[] }) {
         .sort((a, b) => a.year - b.year),
     [rows, from, to],
   )
-  const max = Math.max(1, ...visible.map((r) => r.count))
   const total = visible.reduce((sum, r) => sum + r.count, 0)
   const yearOptions = years.map((y) => ({ id: String(y), name: String(y) }))
 
@@ -225,23 +225,10 @@ function YearChart({ rows }: { rows: { year: number; count: number }[] }) {
           />
         </div>
       </div>
-      <div className="space-y-2 px-5 py-4">
-        {visible.map((row) => (
-          <div
-            key={row.year}
-            className="flex items-center gap-3 text-xs"
-          >
-            <span className="w-10 shrink-0 text-muted-foreground">{row.year}</span>
-            <div className="h-5 min-w-0 flex-1 rounded bg-muted">
-              <div
-                className="h-5 rounded bg-primary"
-                style={{ width: `${Math.max(2, (row.count / max) * 100)}%` }}
-              />
-            </div>
-            <strong className="w-8 shrink-0 text-right">{row.count}</strong>
-          </div>
-        ))}
-        {visible.length === 0 && (
+      <div className="px-5 py-4">
+        {visible.length > 0 ? (
+          <ColumnChart rows={visible.map((r) => ({ label: String(r.year), value: r.count }))} />
+        ) : (
           <p className="text-sm text-muted-foreground">Tidak ada data pada rentang ini.</p>
         )}
       </div>
@@ -497,6 +484,32 @@ export default function Dashboard() {
         </p>
       )}
 
+      <section className={cn(cardClass, 'mt-6')}>
+        <div className="border-b px-5 py-4">
+          <h2 className="text-base font-semibold">Status dokumen</h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Komposisi dokumen {scopeText} menurut masa berlaku dan validasi. Menunggu validasi
+            mencakup laporan kegiatan.
+          </p>
+        </div>
+        <div className="p-5">
+          <DonutChart
+            centerLabel="dokumen"
+            slices={[
+              { label: 'Aktif (lebih dari 6 bulan)', value: expiry.active, tone: 'emerald' },
+              {
+                label: 'Segera habis (3 sampai 6 bulan)',
+                value: expiry.soon - expiry.critical,
+                tone: 'amber',
+              },
+              { label: 'Kritis (3 bulan atau kurang)', value: expiry.critical, tone: 'red' },
+              { label: 'Kedaluwarsa', value: expiry.expired, tone: 'maroon' },
+              { label: 'Menunggu validasi', value: summary.pendingValidation, tone: 'sky' },
+            ]}
+          />
+        </div>
+      </section>
+
       <YearChart rows={summary.byYear} />
 
       <ExpiryList
@@ -531,6 +544,7 @@ export default function Dashboard() {
                   <th className="px-5 py-3">Unit</th>
                   <th className="px-5 py-3">Aktif</th>
                   <th className="px-5 py-3">Tidak aktif</th>
+                  <th className="px-5 py-3">Proporsi</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
@@ -542,6 +556,12 @@ export default function Dashboard() {
                     <td className="px-5 py-3 font-medium">{row.name}</td>
                     <td className="px-5 py-3 text-emerald-700">{row.active}</td>
                     <td className="px-5 py-3 text-red-900">{row.inactive}</td>
+                    <td className="px-5 py-3">
+                      <SplitBar
+                        active={row.active}
+                        inactive={row.inactive}
+                      />
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -615,26 +635,15 @@ export default function Dashboard() {
         </div>
       </section>
 
-      <section className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+      <section className="mt-6 grid gap-4 md:grid-cols-2">
         {groups.map(([label, values]) => (
           <div
             key={label}
             className={cn(cardClass, 'p-5')}
           >
             <h3 className="text-sm font-semibold">{label}</h3>
-            <div className="mt-3 space-y-2">
-              {values.map((value) => (
-                <div
-                  className="flex justify-between gap-3 text-xs"
-                  key={value.name}
-                >
-                  <span className="min-w-0 truncate text-muted-foreground">{value.name}</span>
-                  <strong className="shrink-0">{value.count}</strong>
-                </div>
-              ))}
-              {values.length === 0 && (
-                <p className="text-xs text-muted-foreground">Belum ada data.</p>
-              )}
+            <div className="mt-4">
+              <BarChart rows={values.map((v) => ({ label: v.name, value: v.count }))} />
             </div>
           </div>
         ))}
