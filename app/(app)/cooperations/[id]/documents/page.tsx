@@ -19,6 +19,9 @@ import {
   updateCooperationDocument,
 } from '@/app/actions/documents'
 import { errorMessage } from '@/lib/error-message'
+import { getCurrentUser } from '@/app/actions/auth'
+import { getScopedOrganizationalUnits } from '@/app/actions/organizational-units'
+import { canChooseOwnerUnit, unitTypeLabel } from '@/lib/roles'
 
 type Info = { name: string; partnerName: string; unitName: string }
 
@@ -27,9 +30,24 @@ const formatDate = (value?: Date | string | null) =>
 const toInputDate = (value?: Date | string | null) =>
   value ? new Date(value).toISOString().slice(0, 10) : ''
 
-function buildFields(docs: any[], ownsCooperation: boolean): FormField[] {
+function buildFields(
+  docs: any[],
+  ownsCooperation: boolean,
+  ownerUnits?: { label: string; value: string }[],
+): FormField[] {
   return [
     { name: 'title', label: 'Judul dokumen', required: true },
+    ...(ownerUnits
+      ? [
+          {
+            name: 'ownerUnitId',
+            label: 'Unit pengusul',
+            options: ownerUnits,
+            required: true,
+            helpText: 'Unit yang mengusulkan dokumen ini.',
+          },
+        ]
+      : []),
     {
       name: 'documentType',
       label: 'Tipe dokumen',
@@ -113,6 +131,9 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
   const [deleting, setDeleting] = useState<any>(null)
   const [editing, setEditing] = useState<any>(null)
   const [options, setOptions] = useState<any[]>([])
+  const [ownerUnits, setOwnerUnits] = useState<{ label: string; value: string }[] | undefined>(
+    undefined,
+  )
   const [total, setTotal] = useState(0)
   const { page, pageSize, setPage, changePageSize } = usePagination()
 
@@ -146,6 +167,21 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
   }, [params])
 
   useEffect(() => {
+    getCurrentUser()
+      .then(async (user) => {
+        if (!user || !canChooseOwnerUnit(String(user.role))) return
+        const units = await getScopedOrganizationalUnits()
+        setOwnerUnits(
+          units.map((u) => ({
+            label: `${u.name} (${unitTypeLabel[u.type] ?? u.type})`,
+            value: u.id,
+          })),
+        )
+      })
+      .catch(() => setOwnerUnits(undefined))
+  }, [])
+
+  useEffect(() => {
     if (id) load(id)
   }, [id, page, pageSize])
 
@@ -162,7 +198,7 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
         backLabel="Detail kerja sama"
         actionLabel="Tambah dokumen"
         error={error}
-        fields={canEdit ? buildFields(options, owns) : undefined}
+        fields={canEdit ? buildFields(options, owns, ownerUnits) : undefined}
         onSubmit={
           canEdit
             ? async (data, files) => {

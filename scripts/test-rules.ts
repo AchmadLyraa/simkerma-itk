@@ -6,6 +6,7 @@ import {
   summarizePartnerDocuments,
 } from '../lib/document-rules'
 import { canChooseOwnerUnit, canInputRole, isAutoValidatedRole } from '../lib/roles'
+import { studyProgramsUnder } from '../lib/org-tree'
 
 let passed = 0
 function check(name: string, fn: () => void) {
@@ -126,6 +127,40 @@ check('hanya LPPM yang auto-validasi', () => {
   assert.equal(isAutoValidatedRole('PENGELOLA_LPPM'), true)
   assert.equal(isAutoValidatedRole('SUPER_ADMIN'), false)
   assert.equal(isAutoValidatedRole('PENGELOLA_PRODI'), false)
+})
+
+const unit = (id: string, name: string, type: string, parentId: string | null) => ({
+  id,
+  name,
+  type,
+  parentId,
+})
+const tree = [
+  unit('inst', 'Institut', 'INSTITUTION', null),
+  unit('f1', 'Fakultas 1', 'FACULTY', 'inst'),
+  unit('f2', 'Fakultas 2', 'FACULTY', 'inst'),
+  unit('d1', 'Jurusan 1', 'DEPARTMENT', 'f1'),
+  unit('d2', 'Jurusan 2', 'DEPARTMENT', 'f2'),
+  unit('p2', 'Prodi B', 'STUDY_PROGRAM', 'd1'),
+  unit('p1', 'Prodi A', 'STUDY_PROGRAM', 'd1'),
+  unit('p3', 'Prodi C', 'STUDY_PROGRAM', 'd2'),
+]
+const ids = (units: { id: string }[]) => units.map((u) => u.id)
+
+check('prodi di bawah fakultas, urut nama', () => {
+  assert.deepEqual(ids(studyProgramsUnder(tree, 'f1')), ['p1', 'p2'])
+  assert.deepEqual(ids(studyProgramsUnder(tree, 'f2')), ['p3'])
+})
+check('prodi di bawah jurusan dan prodi itu sendiri', () => {
+  assert.deepEqual(ids(studyProgramsUnder(tree, 'd1')), ['p1', 'p2'])
+  assert.deepEqual(ids(studyProgramsUnder(tree, 'p3')), ['p3'])
+})
+check('Institut = semua prodi', () => {
+  assert.deepEqual(ids(studyProgramsUnder(tree, 'inst')), ['p1', 'p2', 'p3'])
+})
+check('unit kosong atau tak dikenal = tanpa prodi', () => {
+  assert.deepEqual(studyProgramsUnder(tree, ''), [])
+  assert.deepEqual(studyProgramsUnder(tree, 'tidak-ada'), [])
 })
 
 console.log(`${passed} tes lolos.`)

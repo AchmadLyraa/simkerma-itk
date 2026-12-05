@@ -21,6 +21,8 @@ export type FormField = {
   disabled?: boolean
   helpText?: string
   multiple?: boolean
+  // Untuk pilihan ganda: tampilkan kotak "Centang semua".
+  selectAll?: boolean
   // Pilihan dicari ke server saat mengetik (menggantikan `options`).
   remote?: { search: (query: string) => Promise<RemoteOption[]> }
   // Opsi dinamis yang bergantung pada isian lain di form (menggantikan `options`).
@@ -191,6 +193,14 @@ export function ActionModal({
       if (!field.getOptions) continue
       const options = field.getOptions(next)
       const values_ = options.map(optionValue)
+      if (field.multiple) {
+        // Pilihan ganda: buang nilai yang tidak lagi tersedia, tanpa isi otomatis.
+        next[field.name] = (next[field.name] ?? '')
+          .split(',')
+          .filter((v) => v && values_.includes(v))
+          .join(',')
+        continue
+      }
       if (next[field.name] && !values_.includes(next[field.name])) next[field.name] = ''
       const selectable = values_.filter((v) => v !== '')
       if (!next[field.name] && selectable.length === 1) next[field.name] = selectable[0]
@@ -294,6 +304,22 @@ export function ActionModal({
                     <legend className={cn('px-1', labelClass)}>{field.label}</legend>
                     {options.length === 0 && (
                       <span className="text-xs text-muted-foreground">Belum ada pilihan tersedia.</span>
+                    )}
+                    {field.selectAll && options.length > 0 && (
+                      <label className="flex items-center gap-2 border-b pb-2 text-sm font-medium">
+                        <input
+                          type="checkbox"
+                          className="size-4 accent-primary"
+                          checked={options.every((o) => selected.includes(optionValue(o)))}
+                          onChange={(e) =>
+                            set(
+                              field.name,
+                              e.target.checked ? options.map(optionValue).join(',') : '',
+                            )
+                          }
+                        />
+                        Centang semua
+                      </label>
                     )}
                     {options.map((option) => {
                       const item = toItem(option)

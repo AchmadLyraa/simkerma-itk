@@ -18,6 +18,7 @@ import { RemoteSelect } from '@/components/remote-select'
 import { getScopedOrganizationalUnits } from '@/app/actions/organizational-units'
 import { errorMessage } from '@/lib/error-message'
 import { canChooseOwnerUnit, canInputRole } from '@/lib/roles'
+import { studyProgramsUnder } from '@/lib/org-tree'
 import { DEFAULT_PAGE_SIZE } from '@/lib/pagination'
 import { Pagination } from '@/components/pagination'
 import { PartnerOverviewTable } from '@/components/partner-overview-table'
@@ -109,6 +110,7 @@ export default function CooperationsPage() {
   const [regions, setRegions] = useState<any[]>([])
   const [tridharma, setTridharma] = useState<any[]>([])
   const [role, setRole] = useState<string | null>(null)
+  const [myUnitId, setMyUnitId] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [draft, setDraft] = useState<Filters>(EMPTY_FILTERS)
   const [applied, setApplied] = useState<Filters>(EMPTY_FILTERS)
@@ -145,8 +147,14 @@ export default function CooperationsPage() {
 
   useEffect(() => {
     getCurrentUser()
-      .then((user) => setRole(user ? String(user.role) : null))
-      .catch(() => setRole(null))
+      .then((user) => {
+        setRole(user ? String(user.role) : null)
+        setMyUnitId(user?.organizationalUnitId ?? '')
+      })
+      .catch(() => {
+        setRole(null)
+        setMyUnitId('')
+      })
     getScopedOrganizationalUnits().then(setUnits).catch(() => setUnits([]))
     getCooperationFilterOptions()
       .then((o) => setFilterUnits(o.units))
@@ -223,9 +231,12 @@ export default function CooperationsPage() {
       name: 'studyProgramIds',
       label: 'Program studi terlibat',
       multiple: true,
-      options: units
-        .filter((x) => x.type === 'STUDY_PROGRAM')
-        .map((x) => ({ label: x.name, value: x.id })),
+      selectAll: true,
+      getOptions: (d) =>
+        studyProgramsUnder(
+          units,
+          canChooseOwnerUnit(role) ? (d.organizationalUnitId ?? '') : myUnitId,
+        ).map((x) => ({ label: x.name, value: x.id })),
     },
     {
       name: 'tridharmaCategoryIds',
