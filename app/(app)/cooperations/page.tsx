@@ -20,6 +20,7 @@ import { errorMessage } from '@/lib/error-message'
 import { canInputRole } from '@/lib/roles'
 import { DEFAULT_PAGE_SIZE } from '@/lib/pagination'
 import { Pagination } from '@/components/pagination'
+import { PartnerOverviewTable } from '@/components/partner-overview-table'
 import { cn } from '@/lib/utils'
 import { exportCooperationDocuments } from '@/app/actions/exports'
 import {
@@ -115,6 +116,7 @@ export default function CooperationsPage() {
   const [page, setPage] = useState(1)
   const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE)
   const [total, setTotal] = useState(0)
+  const [view, setView] = useState<'partner' | 'cooperation'>('partner')
 
   const requestId = useRef(0)
 
@@ -267,10 +269,32 @@ export default function CooperationsPage() {
           : undefined
       }
     >
-      <form
-        onSubmit={applyFilters}
-        className="mb-6 rounded-xl border bg-card p-4 shadow-sm"
+    <div className="mb-4 flex gap-2">
+      <Button
+        type="button"
+        size="sm"
+        variant={view === 'partner' ? undefined : 'outline'}
+        onClick={() => setView('partner')}
       >
+        Per mitra
+      </Button>
+      <Button
+        type="button"
+        size="sm"
+        variant={view === 'cooperation' ? undefined : 'outline'}
+        onClick={() => setView('cooperation')}
+      >
+        Per kerja sama
+      </Button>
+    </div>
+    {view === 'partner' ? (
+      <PartnerOverviewTable />
+    ) : (
+      <>
+    <form
+      onSubmit={applyFilters}
+      className="mb-6 rounded-xl border bg-card p-4 shadow-sm"
+    >
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <FilterLabel text="Cari nama kerja sama atau mitra">
             <input
@@ -448,18 +472,20 @@ export default function CooperationsPage() {
         />
       )
     )}
-    {total > 0 && (
-      <Pagination
-        page={page}
-        pageSize={pageSize}
-        total={total}
-        onPageChange={setPage}
-        onPageSizeChange={(size) => {
-          setPageSize(size)
-          setPage(1)
-        }}
-      />
-    )}
-  </ModulePage>
+      {total > 0 && (
+        <Pagination
+          page={page}
+          pageSize={pageSize}
+          total={total}
+          onPageChange={setPage}
+          onPageSizeChange={(size) => {
+            setPageSize(size)
+            setPage(1)
+          }}
+        />
+      )}
+          </>
+        )}
+    </ModulePage>
   )
 }
