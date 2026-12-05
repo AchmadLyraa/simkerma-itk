@@ -15,7 +15,8 @@
     "prisma:seed": "tsx prisma/seed.ts",
     "db:reset": "prisma migrate reset",
     "test:rules": "tsx scripts/test-rules.ts",
-    "prisma:seed:demo": "tsx prisma/seed-demo.ts"
+    "prisma:seed:demo": "tsx prisma/seed-demo.ts",
+    "prisma:seed:large": "tsx prisma/seed-demo-large.ts"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1146.0",
