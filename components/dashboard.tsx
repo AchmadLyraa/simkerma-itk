@@ -488,8 +488,8 @@ export default function Dashboard() {
         <div className="border-b px-5 py-4">
           <h2 className="text-base font-semibold">Status dokumen</h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            Komposisi dokumen {scopeText} menurut masa berlaku dan validasi. Menunggu validasi
-            mencakup laporan kegiatan.
+            Komposisi semua dokumen kerja sama di {scopeText}. Totalnya sama dengan kartu
+            Dokumen.
           </p>
         </div>
         <div className="p-5">
@@ -504,7 +504,21 @@ export default function Dashboard() {
               },
               { label: 'Kritis (3 bulan atau kurang)', value: expiry.critical, tone: 'red' },
               { label: 'Kedaluwarsa', value: expiry.expired, tone: 'maroon' },
-              { label: 'Menunggu validasi', value: summary.pendingValidation, tone: 'sky' },
+              { label: 'Tanpa tanggal berakhir (IA)', value: expiry.noDate, tone: 'slate' },
+              { label: 'Menunggu validasi', value: summary.pendingDocuments, tone: 'sky' },
+              {
+                label: 'Ditolak atau diperpanjang',
+                value: Math.max(
+                  0,
+                  summary.documents -
+                    (expiry.active +
+                      expiry.soon +
+                      expiry.expired +
+                      expiry.noDate +
+                      summary.pendingDocuments),
+                ),
+                tone: 'violet',
+              },
             ]}
           />
         </div>

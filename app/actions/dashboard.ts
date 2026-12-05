@@ -329,6 +329,7 @@ export async function getDashboardSummary(filters: DashboardFilters = {}) {
     activities,
     documents,
     pendingValidation: pendingDocs + pendingActivityDocs,
+    pendingDocuments: pendingDocs,
     expiry: {
       active: docActive,
       soon: docSoon + docCritical,

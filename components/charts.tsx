@@ -1,6 +1,6 @@
 import { cn } from '@/lib/utils'
 
-type Tone = 'emerald' | 'amber' | 'red' | 'maroon' | 'sky'
+type Tone = 'emerald' | 'amber' | 'red' | 'maroon' | 'sky' | 'slate' | 'violet'
 
 // Kelas ditulis utuh supaya terbaca oleh Tailwind.
 const tones: Record<Tone, { stroke: string; bg: string }> = {
@@ -9,8 +9,9 @@ const tones: Record<Tone, { stroke: string; bg: string }> = {
   red: { stroke: 'stroke-red-500', bg: 'bg-red-500' },
   maroon: { stroke: 'stroke-red-900', bg: 'bg-red-900' },
   sky: { stroke: 'stroke-sky-500', bg: 'bg-sky-500' },
+  slate: { stroke: 'stroke-slate-400', bg: 'bg-slate-400' },
+  violet: { stroke: 'stroke-violet-500', bg: 'bg-violet-500' },
 }
-
 export type DonutSlice = { label: string; value: number; tone: Tone }
 
 const RADIUS = 40
