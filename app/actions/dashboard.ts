@@ -4,6 +4,8 @@ import { prisma } from '@/lib/prisma'
 import { requireScope, scopedOrganizationalUnitIds } from '@/lib/rbac'
 import { CRITICAL_MONTHS, WARNING_MONTHS, addMonths } from '@/lib/document-status'
 import { breakdownByChild, subtreeIds, type UnitNode } from '@/lib/org-tree'
+import { canValidateRole } from '@/lib/roles'
+import { unitSummaryRows } from '@/lib/unit-summary'
 import { resolvePage, type PaginationInput } from '@/lib/pagination'
 import { DASHBOARD_DOCUMENT_TYPES, type DashboardFilters } from '@/lib/dashboard-filters'
 import {
@@ -31,6 +33,7 @@ function withNames(names: NameRow[], counts: CountRow[]) {
 // Akun yang scope-nya sudah seluruh ITK tidak punya pilihan "mine" (canToggle = false).
 async function resolveDashboardScope(filters: DashboardFilters) {
   const scope = await requireScope()
+  const role = String(scope.role)
   const ownIds = await scopedOrganizationalUnitIds(scope)
   const units: UnitNode[] = await prisma.organizationalUnit.findMany({
     select: { id: true, name: true, type: true, parentId: true },
@@ -45,6 +48,7 @@ async function resolveDashboardScope(filters: DashboardFilters) {
       units,
       ownUnit,
       canToggle: !covers,
+      role,
       mode: 'unit' as const,
       ids: subtreeIds(units, picked.id) as string[] | undefined,
       base: picked as UnitNode | undefined,
@@ -55,6 +59,7 @@ async function resolveDashboardScope(filters: DashboardFilters) {
       units,
       ownUnit,
       canToggle: !covers,
+      role,
       mode: 'all' as const,
       ids: undefined as string[] | undefined,
       base: root,
@@ -63,7 +68,7 @@ async function resolveDashboardScope(filters: DashboardFilters) {
   return {
     units,
     ownUnit,
-    canToggle: true,
+    role,
     mode: 'mine' as const,
     ids: ownIds as string[] | undefined,
     base: ownUnit,
@@ -164,7 +169,7 @@ export async function getDashboardExpiryList(
 
 // Baca terbuka. Lihat resolveDashboardScope untuk aturan scope.
 export async function getDashboardSummary(filters: DashboardFilters = {}) {
-  const { units, ownUnit, canToggle, mode, ids, base } = await resolveDashboardScope(filters)
+  const { units, ownUnit, canToggle, role, mode, ids, base } = await resolveDashboardScope(filters)
   const { documentUnit, cooperationWhere, activityWhere, partnerWhere } = buildScopeWhere(ids)
 
   // Filter jenis hanya untuk kartu status dan donut.
@@ -201,6 +206,7 @@ export async function getDashboardSummary(filters: DashboardFilters = {}) {
     byRegion,
     byCategory,
     breakdownDocs,
+    unitCooperations,
   ] = await Promise.all([
     prisma.partner.count({ where: partnerWhere }),
     // Kartu MOU dan PKS: tervalidasi dan belum diperpanjang, termasuk yang sudah kedaluwarsa.
@@ -302,8 +308,13 @@ export async function getDashboardSummary(filters: DashboardFilters = {}) {
       select: {
         ownerUnitId: true,
         endDate: true,
-        cooperation: { select: { organizationalUnitId: true } },
+        documentType: true,
+        cooperation: { select: { organizationalUnitId: true, partnerId: true } },
       },
+    }),
+    prisma.cooperation.findMany({
+      where: cooperationWhere,
+      select: { id: true, partnerId: true, organizationalUnitId: true },
     }),
   ])
 
@@ -361,6 +372,25 @@ export async function getDashboardSummary(filters: DashboardFilters = {}) {
     ...activitiesInRange.map((a) => a.cooperation.partnerId),
   ])
 
+  // Tabel per unit hanya untuk LPPM dan Super Admin; unit dibatasi ke filter unit yang aktif.
+  const canSeeUnitSummary = canValidateRole(role)
+  const scopedUnitIds = ids ? new Set(ids) : null
+  const unitSummary = canSeeUnitSummary
+    ? unitSummaryRows(
+        scopedUnitIds ? units.filter((u) => scopedUnitIds.has(u.id)) : units,
+        breakdownDocs.map((d) => ({
+          unitId: d.ownerUnitId ?? d.cooperation.organizationalUnitId,
+          partnerId: d.cooperation.partnerId,
+          documentType: d.documentType,
+        })),
+        unitCooperations.map((c) => ({
+          id: c.id,
+          unitId: c.organizationalUnitId,
+          partnerId: c.partnerId,
+        })),
+      )
+    : []
+
   const unitNameById = new Map(units.map((u) => [u.id, u.name]))
   const activeActivitiesByUnit = activeByUnit
     .map((row) => ({
@@ -395,6 +425,8 @@ export async function getDashboardSummary(filters: DashboardFilters = {}) {
     yearSeries: yearSeries(allYears, yearOptions, range),
     breakdownBase: base?.name ?? '',
     breakdown,
+    canSeeUnitSummary,
+    unitSummary,
     partners,
     mou: mouCount,
     pks: pksCount,

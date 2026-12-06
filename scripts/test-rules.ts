@@ -8,6 +8,7 @@ import {
 import { canChooseOwnerUnit, canInputRole, isAutoValidatedRole } from '../lib/roles'
 import { breakdownByChild, studyProgramsUnder, subtreeIds } from '../lib/org-tree'
 import { involvedUnitMessage } from '../lib/activity-rules'
+import { unitSummaryRows } from '../lib/unit-summary'
 import {
   documentYear,
   normalizeYearRange,
@@ -267,6 +268,68 @@ check('deret tahun: tahun kosong diisi 0 dan rentang dihormati', () => {
     { year: 2024, count: 2 },
     { year: 2025, count: 0 },
   ])
+})
+
+const sumDocs = [
+  { unitId: 'p1', partnerId: 'A', documentType: 'MOU' },
+  { unitId: 'p1', partnerId: 'A', documentType: 'PKS' },
+  { unitId: 'p2', partnerId: 'B', documentType: 'IA' },
+  { unitId: 'f1', partnerId: 'A', documentType: 'PKS' },
+]
+const sumCooperations = [
+  { id: 'c1', unitId: 'f1', partnerId: 'A' },
+  { id: 'c2', unitId: 'p3', partnerId: 'C' },
+]
+
+check('ringkasan per unit: urutan pohon, hitung per jenis, mitra unik', () => {
+  const rows = unitSummaryRows(tree, sumDocs, sumCooperations)
+  assert.deepEqual(
+    rows.map((r) => r.id),
+    ['inst', 'f1', 'd1', 'p1', 'p2', 'f2', 'd2', 'p3'],
+  )
+  const byRow = new Map(rows.map((r) => [r.id, r]))
+  assert.deepEqual(byRow.get('p1'), {
+    id: 'p1',
+    name: 'Prodi A',
+    type: 'STUDY_PROGRAM',
+    depth: 3,
+    partners: 1,
+    cooperations: 0,
+    mou: 1,
+    pks: 1,
+    ia: 0,
+  })
+  assert.equal(byRow.get('f1')?.partners, 1)
+  assert.equal(byRow.get('f1')?.cooperations, 1)
+  assert.equal(byRow.get('f1')?.pks, 1)
+  assert.equal(byRow.get('p2')?.ia, 1)
+  assert.equal(byRow.get('d1')?.partners, 0)
+})
+check('ringkasan per unit: unit tanpa data dan tanpa turunan berdata dibuang', () => {
+  const extended = [...tree, unit('p9', 'Prodi Z', 'STUDY_PROGRAM', 'd2')]
+  const rows = unitSummaryRows(
+    extended,
+    [{ unitId: 'p1', partnerId: 'A', documentType: 'MOU' }],
+    [],
+  )
+  assert.deepEqual(
+    rows.map((r) => r.id),
+    ['inst', 'f1', 'd1', 'p1'],
+  )
+})
+check('ringkasan per unit: unit yang induknya tidak ada di daftar menjadi akar', () => {
+  const rows = unitSummaryRows(
+    [unit('f1', 'Fakultas 1', 'FACULTY', 'inst'), unit('p1', 'Prodi A', 'STUDY_PROGRAM', 'f1')],
+    [{ unitId: 'p1', partnerId: 'A', documentType: 'IA' }],
+    [],
+  )
+  assert.deepEqual(
+    rows.map((r) => [r.id, r.depth]),
+    [
+      ['f1', 0],
+      ['p1', 1],
+    ],
+  )
 })
 
 console.log(`${passed} tes lolos.`)

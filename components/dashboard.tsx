@@ -20,6 +20,7 @@ import { cn } from '@/lib/utils'
 import { expiryBadgeClass, expiryLabel, getExpiryStatus } from '@/lib/document-status'
 import type { DashboardDocumentType, DashboardFilters } from '@/lib/dashboard-filters'
 import { BarChart, ColumnChart, DonutChart, SplitBar } from '@/components/charts'
+import { unitTypeLabel } from '@/lib/roles'
 
 type DashboardSummary = Awaited<ReturnType<typeof getDashboardSummary>>
 type ExpiryRows = Awaited<ReturnType<typeof getDashboardExpiryList>>['rows']
@@ -664,6 +665,57 @@ export default function Dashboard() {
         note="Dokumen tervalidasi yang sudah melewati tanggal berakhir dan belum diperpanjang."
         emptyText="Tidak ada dokumen kedaluwarsa."
       />
+
+      {summary.canSeeUnitSummary && summary.unitSummary.length > 0 && (
+        <section className={cn(cardClass, 'mt-6')}>
+          <div className="border-b px-5 py-4">
+            <h2 className="text-base font-semibold">Mitra, kerja sama, dan dokumen per unit</h2>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Angka tiap baris milik unit itu sendiri, tidak dijumlahkan dengan unit di bawahnya.
+              MOU, PKS, dan IA: tervalidasi dan belum diperpanjang, dihitung ke unit pengusul.
+              Mitra: mitra unik dari kerja sama milik unit atau dokumen yang diusulkan unit itu.
+            </p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[640px] text-left text-sm">
+              <thead className="border-b bg-muted/50 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                <tr>
+                  <th className="px-5 py-3">Unit</th>
+                  <th className="px-5 py-3">Jenis</th>
+                  <th className="px-5 py-3">Mitra</th>
+                  <th className="px-5 py-3">Kerja sama</th>
+                  <th className="px-5 py-3">MOU</th>
+                  <th className="px-5 py-3">PKS</th>
+                  <th className="px-5 py-3">IA</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {summary.unitSummary.map((row) => (
+                  <tr
+                    key={row.id}
+                    className="hover:bg-muted/40"
+                  >
+                    <td
+                      className="py-3 pr-5 font-medium"
+                      style={{ paddingLeft: `${20 + row.depth * 16}px` }}
+                    >
+                      {row.name}
+                    </td>
+                    <td className="px-5 py-3 text-muted-foreground">
+                      {unitTypeLabel[row.type] ?? row.type}
+                    </td>
+                    <td className="px-5 py-3">{row.partners}</td>
+                    <td className="px-5 py-3">{row.cooperations}</td>
+                    <td className="px-5 py-3">{row.mou}</td>
+                    <td className="px-5 py-3">{row.pks}</td>
+                    <td className="px-5 py-3">{row.ia}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {summary.breakdown.length > 0 && (
         <section className={cn(cardClass, 'mt-6')}>
