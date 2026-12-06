@@ -5,7 +5,7 @@ import { requireScope, scopedOrganizationalUnitIds } from '@/lib/rbac'
 import { CRITICAL_MONTHS, WARNING_MONTHS, addMonths } from '@/lib/document-status'
 import { breakdownByChild, subtreeIds, type UnitNode } from '@/lib/org-tree'
 import { resolvePage, type PaginationInput } from '@/lib/pagination'
-import type { DashboardFilters } from '@/lib/dashboard-filters'
+import { DASHBOARD_DOCUMENT_TYPES, type DashboardFilters } from '@/lib/dashboard-filters'
 
 type NameRow = { id: string; name: string }
 type CountRow = { id: string; count: number }
@@ -137,7 +137,7 @@ async function cooperationsByYear(base: NonNullable<CooperationWhere>) {
 }
 
 // Daftar dokumen kritis (3 bulan atau kurang) atau kedaluwarsa, dipaginasi di server.
-// Baca terbuka; ikut filter unit yang sama dengan ringkasan.
+// Baca terbuka; ikut filter unit yang sama dengan ringkasan. Selalu semua jenis dokumen.
 export async function getDashboardExpiryList(
   kind: 'KRITIS' | 'KEDALUWARSA',
   filters: DashboardFilters = {},
@@ -184,14 +184,19 @@ export async function getDashboardSummary(filters: DashboardFilters = {}) {
   const { units, ownUnit, canToggle, mode, ids, base } = await resolveDashboardScope(filters)
   const { documentUnit, cooperationWhere, activityWhere, partnerWhere } = buildScopeWhere(ids)
 
+  // Filter jenis hanya untuk kartu status dan donut.
+  const documentType = DASHBOARD_DOCUMENT_TYPES.find((t) => t === filters.documentType)
+  const typeWhere: NonNullable<DocumentWhere> = documentType ? { documentType } : {}
+
   const now = new Date()
   const in3 = addMonths(now, CRITICAL_MONTHS)
   const in6 = addMonths(now, WARNING_MONTHS)
 
   const [
     partners,
-    cooperations,
-    activities,
+    mouCount,
+    pksCount,
+    activitiesOngoing,
     documents,
     docActive,
     docSoon,
@@ -209,33 +214,42 @@ export async function getDashboardSummary(filters: DashboardFilters = {}) {
     breakdownDocs,
   ] = await Promise.all([
     prisma.partner.count({ where: partnerWhere }),
-    prisma.cooperation.count({ where: cooperationWhere }),
-    prisma.cooperationActivity.count({ where: activityWhere }),
-    prisma.cooperationDocument.count({ where: documentUnit }),
+    // Kartu MOU dan PKS: tervalidasi dan belum diperpanjang, termasuk yang sudah kedaluwarsa.
     prisma.cooperationDocument.count({
-      where: { ...validatedLive, ...documentUnit, endDate: { gt: in6 } },
+      where: { ...validatedLive, ...documentUnit, documentType: 'MOU' },
     }),
     prisma.cooperationDocument.count({
-      where: { ...validatedLive, ...documentUnit, endDate: { gt: in3, lte: in6 } },
+      where: { ...validatedLive, ...documentUnit, documentType: 'PKS' },
+    }),
+    prisma.cooperationActivity.count({ where: { ...activityWhere, status: 'ONGOING' } }),
+    prisma.cooperationDocument.count({ where: { ...documentUnit, ...typeWhere } }),
+    prisma.cooperationDocument.count({
+      where: { ...validatedLive, ...documentUnit, ...typeWhere, endDate: { gt: in6 } },
     }),
     prisma.cooperationDocument.count({
-      where: { ...validatedLive, ...documentUnit, endDate: { gte: now, lte: in3 } },
+      where: { ...validatedLive, ...documentUnit, ...typeWhere, endDate: { gt: in3, lte: in6 } },
     }),
     prisma.cooperationDocument.count({
-      where: { ...validatedLive, ...documentUnit, endDate: { lt: now } },
+      where: { ...validatedLive, ...documentUnit, ...typeWhere, endDate: { gte: now, lte: in3 } },
     }),
     prisma.cooperationDocument.count({
-      where: { ...validatedLive, ...documentUnit, endDate: null },
+      where: { ...validatedLive, ...documentUnit, ...typeWhere, endDate: { lt: now } },
     }),
     prisma.cooperationDocument.count({
-      where: { validationStatus: 'MENUNGGU_VALIDASI', ...documentUnit },
+      where: { ...validatedLive, ...documentUnit, ...typeWhere, endDate: null },
     }),
-    prisma.activityDocument.count({
-      where: {
-        validationStatus: 'MENUNGGU_VALIDASI',
-        ...(ids ? { activity: { organizationalUnitId: { in: ids } } } : {}),
-      },
+    prisma.cooperationDocument.count({
+      where: { validationStatus: 'MENUNGGU_VALIDASI', ...documentUnit, ...typeWhere },
     }),
+    // Laporan kegiatan tidak punya jenis MOU, PKS, atau IA: tidak ikut saat filter jenis aktif.
+    documentType
+      ? Promise.resolve(0)
+      : prisma.activityDocument.count({
+          where: {
+            validationStatus: 'MENUNGGU_VALIDASI',
+            ...(ids ? { activity: { organizationalUnitId: { in: ids } } } : {}),
+          },
+        }),
     prisma.partner.findMany({
       where: partnerWhere,
       include: {
@@ -325,8 +339,9 @@ export async function getDashboardSummary(filters: DashboardFilters = {}) {
     breakdownBase: base?.name ?? '',
     breakdown,
     partners,
-    cooperations,
-    activities,
+    mou: mouCount,
+    pks: pksCount,
+    activitiesOngoing,
     documents,
     pendingValidation: pendingDocs + pendingActivityDocs,
     pendingDocuments: pendingDocs,

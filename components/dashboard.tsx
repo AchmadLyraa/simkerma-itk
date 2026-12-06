@@ -17,7 +17,7 @@ import { Button } from '@/components/ui/button'
 import { inputClass } from '@/components/ui/field-styles'
 import { cn } from '@/lib/utils'
 import { expiryBadgeClass, expiryLabel, getExpiryStatus } from '@/lib/document-status'
-import type { DashboardFilters } from '@/lib/dashboard-filters'
+import type { DashboardDocumentType, DashboardFilters } from '@/lib/dashboard-filters'
 import { BarChart, ColumnChart, DonutChart, SplitBar } from '@/components/charts'
 
 type DashboardSummary = Awaited<ReturnType<typeof getDashboardSummary>>
@@ -242,14 +242,19 @@ export default function Dashboard() {
   const [facultyId, setFacultyId] = useState('')
   const [departmentId, setDepartmentId] = useState('')
   const [prodiId, setProdiId] = useState('')
+  const [documentType, setDocumentType] = useState<'' | DashboardDocumentType>('')
   const [loading, setLoading] = useState(false)
   const [query, setQuery] = useState('')
   const [error, setError] = useState<string | null>(null)
 
   const unitId = prodiId || departmentId || facultyId
   const filters = useMemo<DashboardFilters>(
-    () => ({ mode, unitId: unitId || undefined }),
-    [mode, unitId],
+    () => ({
+      mode,
+      unitId: unitId || undefined,
+      documentType: documentType || undefined,
+    }),
+    [mode, unitId, documentType],
   )
 
   // Awalnya selalu scope akun; jawaban lama yang datang terlambat diabaikan.
@@ -326,10 +331,30 @@ export default function Dashboard() {
         : `${summary.scope.unitName} dan unit di bawahnya`
 
   const cards = [
-    { label: 'Total mitra', value: summary.partners, icon: Building2 },
-    { label: 'Kerja sama', value: summary.cooperations, icon: Handshake },
-    { label: 'Dokumen', value: summary.documents, icon: FileText },
-    { label: 'Kegiatan', value: summary.activities, icon: ListChecks },
+    {
+      label: 'Total mitra',
+      value: summary.partners,
+      icon: Building2,
+      note: 'Mitra aktif',
+    },
+    {
+      label: 'MOU',
+      value: summary.mou,
+      icon: FileText,
+      note: 'Tervalidasi, termasuk yang sudah kedaluwarsa',
+    },
+    {
+      label: 'PKS',
+      value: summary.pks,
+      icon: Handshake,
+      note: 'Tervalidasi, termasuk yang sudah kedaluwarsa',
+    },
+    {
+      label: 'Kegiatan berjalan',
+      value: summary.activitiesOngoing,
+      icon: ListChecks,
+      note: 'Kegiatan berstatus Berjalan',
+    },
   ]
 
   const { expiry } = summary
@@ -450,7 +475,7 @@ export default function Dashboard() {
       </section>
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {cards.map(({ label, value, icon: Icon }) => (
+        {cards.map(({ label, value, icon: Icon, note }) => (
           <div
             key={label}
             className={cn(cardClass, 'p-5')}
@@ -462,11 +487,37 @@ export default function Dashboard() {
               </div>
             </div>
             <p className="mt-3 text-3xl font-semibold">{value}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{note}</p>
           </div>
         ))}
       </section>
 
-      <section className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mt-6 flex flex-wrap items-center gap-2">
+        <span className="text-xs font-medium text-muted-foreground">
+          Jenis dokumen pada kartu status dan grafik:
+        </span>
+        {(
+          [
+            ['', 'Semua'],
+            ['MOU', 'MOU'],
+            ['PKS', 'PKS'],
+            ['IA', 'IA'],
+          ] as const
+        ).map(([value, label]) => (
+          <Button
+            key={value}
+            type="button"
+            size="sm"
+            variant={documentType === value ? 'default' : 'outline'}
+            disabled={loading}
+            onClick={() => setDocumentType(value)}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
+
+      <section className="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {statCards.map((card) => (
           <div
             key={card.label}
@@ -488,8 +539,8 @@ export default function Dashboard() {
         <div className="border-b px-5 py-4">
           <h2 className="text-base font-semibold">Status dokumen</h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            Komposisi semua dokumen kerja sama di {scopeText}. Totalnya sama dengan kartu
-            Dokumen.
+            Komposisi {documentType ? `dokumen ${documentType}` : 'semua dokumen kerja sama'} di{' '}
+            {scopeText}, apa pun status validasinya.
           </p>
         </div>
         <div className="p-5">
