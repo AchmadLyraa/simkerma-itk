@@ -6,6 +6,14 @@ import { CRITICAL_MONTHS, WARNING_MONTHS, addMonths } from '@/lib/document-statu
 import { breakdownByChild, subtreeIds, type UnitNode } from '@/lib/org-tree'
 import { resolvePage, type PaginationInput } from '@/lib/pagination'
 import { DASHBOARD_DOCUMENT_TYPES, type DashboardFilters } from '@/lib/dashboard-filters'
+import {
+  documentYear,
+  normalizeYearRange,
+  yearBounds,
+  yearOptionsFrom,
+  yearSeries,
+  type YearBounds,
+} from '@/lib/dashboard-years'
 
 type NameRow = { id: string; name: string }
 type CountRow = { id: string; count: number }
@@ -91,49 +99,24 @@ const validatedLive = {
   supersededAt: null,
 }
 
-// Jumlah kerja sama per tahun (startDate, jika kosong createdAt), dihitung di database.
-// Rentang tahun dibatasi 60 tahun ke belakang supaya salah ketik tanggal tidak memicu ratusan query.
-async function cooperationsByYear(base: NonNullable<CooperationWhere>) {
-  const range = await prisma.cooperation.aggregate({
-    where: base,
-    _min: { startDate: true, createdAt: true },
-    _max: { startDate: true, createdAt: true },
-  })
-  const lows = [range._min.startDate, range._min.createdAt].filter(
-    (d): d is Date => d !== null,
-  )
-  const highs = [range._max.startDate, range._max.createdAt].filter(
-    (d): d is Date => d !== null,
-  )
-  if (lows.length === 0 || highs.length === 0) return []
+// Dokumen dengan tanggal terbit (cadangan: tanggal mulai) di dalam batas. Tanpa batas = semua.
+function docDateWhere(bounds: YearBounds): NonNullable<DocumentWhere> {
+  if (!bounds.gte && !bounds.lt) return {}
+  return { OR: [{ issueDate: bounds }, { issueDate: null, startDate: bounds }] }
+}
 
-  const last = Math.max(...highs.map((d) => d.getFullYear()))
-  const first = Math.max(Math.min(...lows.map((d) => d.getFullYear())), last - 60)
+// Kegiatan yang tanggal mulainya di dalam batas. Tanpa batas = semua.
+function activityStartWhere(bounds: YearBounds): NonNullable<ActivityWhere> {
+  if (!bounds.gte && !bounds.lt) return {}
+  return { startDate: bounds }
+}
 
-  const years: number[] = []
-  for (let year = last; year >= first; year--) years.push(year)
-
-  const counts = await Promise.all(
-    years.map(async (year) => {
-      const from = new Date(year, 0, 1)
-      const to = new Date(year + 1, 0, 1)
-      const count = await prisma.cooperation.count({
-        where: {
-          AND: [
-            base,
-            {
-              OR: [
-                { startDate: { gte: from, lt: to } },
-                { startDate: null, createdAt: { gte: from, lt: to } },
-              ],
-            },
-          ],
-        },
-      })
-      return { year, count }
-    }),
-  )
-  return counts.filter((row) => row.count > 0)
+// Kegiatan yang periodenya beririsan dengan batas. Tanpa batas = semua.
+function activityOverlapWhere(bounds: YearBounds): NonNullable<ActivityWhere> {
+  const and: NonNullable<ActivityWhere>[] = []
+  if (bounds.lt) and.push({ startDate: { lt: bounds.lt } })
+  if (bounds.gte) and.push({ OR: [{ endDate: null }, { endDate: { gte: bounds.gte } }] })
+  return and.length > 0 ? { AND: and } : {}
 }
 
 // Daftar dokumen kritis (3 bulan atau kurang) atau kedaluwarsa, dipaginasi di server.
@@ -188,6 +171,9 @@ export async function getDashboardSummary(filters: DashboardFilters = {}) {
   const documentType = DASHBOARD_DOCUMENT_TYPES.find((t) => t === filters.documentType)
   const typeWhere: NonNullable<DocumentWhere> = documentType ? { documentType } : {}
 
+  const range = normalizeYearRange(filters.yearFrom, filters.yearTo)
+  const bounds = yearBounds(range)
+
   const now = new Date()
   const in3 = addMonths(now, CRITICAL_MONTHS)
   const in6 = addMonths(now, WARNING_MONTHS)
@@ -206,11 +192,14 @@ export async function getDashboardSummary(filters: DashboardFilters = {}) {
     pendingDocs,
     pendingActivityDocs,
     recentPartners,
-    byYear,
+    yearDocs,
+    pksInRange,
+    activitiesInRange,
+    scopePartners,
+    activeByUnit,
     byTridharma,
     byRegion,
     byCategory,
-    byUnit,
     breakdownDocs,
   ] = await Promise.all([
     prisma.partner.count({ where: partnerWhere }),
@@ -259,7 +248,40 @@ export async function getDashboardSummary(filters: DashboardFilters = {}) {
       orderBy: { updatedAt: 'desc' },
       take: 10,
     }),
-    cooperationsByYear(cooperationWhere),
+    // Semua dokumen tervalidasi di scope (termasuk yang diperpanjang atau kedaluwarsa),
+    // untuk menghitung tahun terbit, pilihan tahun, dan rekap tahunan.
+    prisma.cooperationDocument.findMany({
+      where: { validationStatus: 'TERVALIDASI', ...documentUnit },
+      select: { documentType: true, issueDate: true, startDate: true },
+    }),
+    prisma.cooperationDocument.findMany({
+      where: {
+        validationStatus: 'TERVALIDASI',
+        documentType: 'PKS',
+        AND: [documentUnit, docDateWhere(bounds)],
+      },
+      select: { cooperation: { select: { partnerId: true } } },
+    }),
+    prisma.cooperationActivity.findMany({
+      where: {
+        status: { not: 'CANCELLED' },
+        AND: [activityWhere, activityStartWhere(bounds)],
+      },
+      select: { cooperation: { select: { partnerId: true } } },
+    }),
+    prisma.cooperation.findMany({
+      where: cooperationWhere,
+      select: { partnerId: true },
+      distinct: ['partnerId'],
+    }),
+    prisma.cooperationActivity.groupBy({
+      by: ['organizationalUnitId'],
+      where: {
+        status: { not: 'CANCELLED' },
+        AND: [activityWhere, activityOverlapWhere(bounds)],
+      },
+      _count: { _all: true },
+    }),
     prisma.cooperationTridharmaCategory.groupBy({
       by: ['tridharmaCategoryId'],
       where: ids ? { cooperation: { organizationalUnitId: { in: ids } } } : undefined,
@@ -273,11 +295,6 @@ export async function getDashboardSummary(filters: DashboardFilters = {}) {
     prisma.partner.groupBy({
       by: ['categoryId'],
       where: partnerWhere,
-      _count: { _all: true },
-    }),
-    prisma.cooperation.groupBy({
-      by: ['organizationalUnitId'],
-      where: cooperationWhere,
       _count: { _all: true },
     }),
     prisma.cooperationDocument.findMany({
@@ -294,7 +311,7 @@ export async function getDashboardSummary(filters: DashboardFilters = {}) {
     r.regionId ? [{ id: r.regionId, count: r._count._all }] : [],
   )
 
-  const [tridharmaNames, regionNames, categoryNames, unitNames] = await Promise.all([
+  const [tridharmaNames, regionNames, categoryNames] = await Promise.all([
     prisma.tridharmaCategory.findMany({
       where: { id: { in: byTridharma.map((x) => x.tridharmaCategoryId) } },
       select: { id: true, name: true },
@@ -305,10 +322,6 @@ export async function getDashboardSummary(filters: DashboardFilters = {}) {
     }),
     prisma.partnerCategory.findMany({
       where: { id: { in: byCategory.map((x) => x.categoryId) } },
-      select: { id: true, name: true },
-    }),
-    prisma.organizationalUnit.findMany({
-      where: { id: { in: byUnit.map((x) => x.organizationalUnitId) } },
       select: { id: true, name: true },
     }),
   ])
@@ -325,6 +338,37 @@ export async function getDashboardSummary(filters: DashboardFilters = {}) {
       )
     : []
 
+  // Tahun dokumen, pilihan tahun, dokumen dibuat di rentang, dan deret rekap tahunan.
+  const docYears = yearDocs.map((d) => ({
+    type: d.documentType as string,
+    year: documentYear(d.issueDate, d.startDate),
+  }))
+  const allYears = docYears.flatMap((d) => (d.year === null ? [] : [d.year]))
+  const yearOptions = yearOptionsFrom(allYears, now.getFullYear())
+  const createdInRange = { total: 0, mou: 0, pks: 0, ia: 0 }
+  for (const doc of docYears) {
+    if (doc.year === null) continue
+    if (range.from !== undefined && doc.year < range.from) continue
+    if (range.to !== undefined && doc.year > range.to) continue
+    createdInRange.total++
+    if (doc.type === 'MOU') createdInRange.mou++
+    if (doc.type === 'PKS') createdInRange.pks++
+    if (doc.type === 'IA') createdInRange.ia++
+  }
+
+  const partnersWithActivity = new Set<string>([
+    ...pksInRange.map((d) => d.cooperation.partnerId),
+    ...activitiesInRange.map((a) => a.cooperation.partnerId),
+  ])
+
+  const unitNameById = new Map(units.map((u) => [u.id, u.name]))
+  const activeActivitiesByUnit = activeByUnit
+    .map((row) => ({
+      name: unitNameById.get(row.organizationalUnitId) ?? row.organizationalUnitId,
+      count: row._count._all,
+    }))
+    .sort((a, b) => b.count - a.count)
+
   return {
     scope: {
       mode,
@@ -336,6 +380,19 @@ export async function getDashboardSummary(filters: DashboardFilters = {}) {
     unitOptions: units
       .filter((u) => u.type !== 'INSTITUTION')
       .sort((a, b) => a.name.localeCompare(b.name)),
+    year: {
+      options: yearOptions,
+      from: range.from ?? null,
+      to: range.to ?? null,
+    },
+    createdInRange,
+    partnersWithActivity: {
+      count: partnersWithActivity.size,
+      of: scopePartners.length,
+    },
+    activeActivitiesByUnit,
+    activeActivitiesTotal: activeActivitiesByUnit.reduce((sum, row) => sum + row.count, 0),
+    yearSeries: yearSeries(allYears, yearOptions, range),
     breakdownBase: base?.name ?? '',
     breakdown,
     partners,
@@ -353,7 +410,6 @@ export async function getDashboardSummary(filters: DashboardFilters = {}) {
       noDate: docNoDate,
     },
     recentPartners,
-    byYear,
     byTridharma: withNames(
       tridharmaNames,
       byTridharma.map((x) => ({ id: x.tridharmaCategoryId, count: x._count._all })),
@@ -362,10 +418,6 @@ export async function getDashboardSummary(filters: DashboardFilters = {}) {
     byCategory: withNames(
       categoryNames,
       byCategory.map((x) => ({ id: x.categoryId, count: x._count._all })),
-    ),
-    byUnit: withNames(
-      unitNames,
-      byUnit.map((x) => ({ id: x.organizationalUnitId, count: x._count._all })),
     ),
   }
 }

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { getDashboardExpiryList, getDashboardSummary } from '@/app/actions/dashboard'
 import {
   Building2,
+  CalendarDays,
   Clock,
   FileText,
   Handshake,
@@ -83,6 +84,7 @@ function ExpiryList({
   const [total, setTotal] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const { page, pageSize, setPage, changePageSize } = usePagination()
+  // Daftar ini hanya bergantung pada scope unit, bukan pada jenis dokumen atau tahun.
   const filterKey = `${filters.mode ?? ''}|${filters.unitId ?? ''}`
 
   useEffect(() => {
@@ -177,57 +179,27 @@ function ExpiryList({
   )
 }
 
-// Rekap tahunan: kerja sama per tahun, dengan rentang tahun yang bisa dipilih.
-function YearChart({ rows }: { rows: { year: number; count: number }[] }) {
-  const years = useMemo(() => rows.map((r) => r.year).sort((a, b) => a - b), [rows])
-  const [from, setFrom] = useState('')
-  const [to, setTo] = useState('')
-
-  // Pilihan yang tidak lagi tersedia setelah filter unit berubah dikembalikan ke "Semua".
-  useEffect(() => {
-    if (from && !years.includes(Number(from))) setFrom('')
-    if (to && !years.includes(Number(to))) setTo('')
-  }, [years, from, to])
-
-  const visible = useMemo(
-    () =>
-      rows
-        .filter(
-          (r) => (!from || r.year >= Number(from)) && (!to || r.year <= Number(to)),
-        )
-        .sort((a, b) => a.year - b.year),
-    [rows, from, to],
-  )
-  const total = visible.reduce((sum, r) => sum + r.count, 0)
-  const yearOptions = years.map((y) => ({ id: String(y), name: String(y) }))
-
+// Rekap tahunan: dokumen tervalidasi per tahun terbit, mengikuti filter tahun di atas.
+function YearChart({
+  rows,
+  label,
+}: {
+  rows: { year: number; count: number }[]
+  label: string
+}) {
+  const total = rows.reduce((sum, row) => sum + row.count, 0)
   return (
     <section className={cn(cardClass, 'mt-6')}>
-      <div className="flex flex-col gap-3 border-b px-5 py-4 md:flex-row md:items-end md:justify-between">
-        <div>
-          <h2 className="text-base font-semibold">Rekap tahunan</h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Jumlah kerja sama per tahun mulai. Total pada rentang terpilih: {total}.
-          </p>
-        </div>
-        <div className="grid grid-cols-2 gap-3 md:w-72">
-          <UnitSelect
-            label="Dari tahun"
-            value={from}
-            onChange={setFrom}
-            options={yearOptions}
-          />
-          <UnitSelect
-            label="Sampai tahun"
-            value={to}
-            onChange={setTo}
-            options={yearOptions}
-          />
-        </div>
+      <div className="border-b px-5 py-4">
+        <h2 className="text-base font-semibold">Rekap tahunan</h2>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Dokumen tervalidasi per tahun terbit (tahun mulai jika tanggal terbit kosong), {label}.
+          Total: {total}.
+        </p>
       </div>
       <div className="px-5 py-4">
-        {visible.length > 0 ? (
-          <ColumnChart rows={visible.map((r) => ({ label: String(r.year), value: r.count }))} />
+        {rows.length > 0 ? (
+          <ColumnChart rows={rows.map((r) => ({ label: String(r.year), value: r.count }))} />
         ) : (
           <p className="text-sm text-muted-foreground">Tidak ada data pada rentang ini.</p>
         )}
@@ -243,6 +215,8 @@ export default function Dashboard() {
   const [departmentId, setDepartmentId] = useState('')
   const [prodiId, setProdiId] = useState('')
   const [documentType, setDocumentType] = useState<'' | DashboardDocumentType>('')
+  const [yearFrom, setYearFrom] = useState('')
+  const [yearTo, setYearTo] = useState('')
   const [loading, setLoading] = useState(false)
   const [query, setQuery] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -253,11 +227,13 @@ export default function Dashboard() {
       mode,
       unitId: unitId || undefined,
       documentType: documentType || undefined,
+      yearFrom: yearFrom ? Number(yearFrom) : undefined,
+      yearTo: yearTo ? Number(yearTo) : undefined,
     }),
-    [mode, unitId, documentType],
+    [mode, unitId, documentType, yearFrom, yearTo],
   )
 
-  // Awalnya selalu scope akun; jawaban lama yang datang terlambat diabaikan.
+  // Awalnya selalu scope akun dan semua tahun; jawaban lama yang datang terlambat diabaikan.
   useEffect(() => {
     let active = true
     setLoading(true)
@@ -277,6 +253,14 @@ export default function Dashboard() {
       active = false
     }
   }, [filters])
+
+  // Tahun terpilih yang tidak lagi tersedia setelah scope berubah dikembalikan ke "Semua".
+  useEffect(() => {
+    if (!summary) return
+    const years = summary.year.options.map(String)
+    if (yearFrom && !years.includes(yearFrom)) setYearFrom('')
+    if (yearTo && !years.includes(yearTo)) setYearTo('')
+  }, [summary])
 
   const partners = useMemo(() => {
     const rows = summary?.recentPartners ?? []
@@ -322,6 +306,19 @@ export default function Dashboard() {
   const prodis = departmentId
     ? options.filter((o) => o.type === 'STUDY_PROGRAM' && o.parentId === departmentId)
     : []
+  const yearOptions = summary.year.options.map((y) => ({ id: String(y), name: String(y) }))
+
+  const { from, to } = summary.year
+  const yearLabel =
+    from === null && to === null
+      ? 'semua tahun'
+      : from !== null && to !== null
+        ? from === to
+          ? `tahun ${from}`
+          : `${from} sampai ${to}`
+        : from !== null
+          ? `sejak ${from}`
+          : `sampai ${to}`
 
   const scopeText =
     summary.scope.mode === 'all'
@@ -386,11 +383,33 @@ export default function Dashboard() {
     },
   ]
 
+  const created = summary.createdInRange
+  const yearCards = [
+    {
+      label: 'Dokumen dibuat',
+      value: created.total,
+      icon: CalendarDays,
+      note: `${yearLabel}: MOU ${created.mou} · PKS ${created.pks} · IA ${created.ia}`,
+    },
+    {
+      label: 'Mitra dengan kegiatan',
+      value: summary.partnersWithActivity.count,
+      icon: Building2,
+      note: `dari ${summary.partnersWithActivity.of} mitra, ${yearLabel} (PKS terbit atau kegiatan mulai)`,
+    },
+    {
+      label: 'Kegiatan aktif',
+      value: summary.activeActivitiesTotal,
+      icon: ListChecks,
+      note: `Tidak dibatalkan, periodenya beririsan dengan ${yearLabel}`,
+    },
+  ]
+
   const groups: [string, { name: string; count: number }[]][] = [
+    [`Kegiatan aktif per unit (${yearLabel})`, summary.activeActivitiesByUnit],
     ['Tridharma', summary.byTridharma],
     ['Wilayah', summary.byRegion],
     ['Kategori mitra', summary.byCategory],
-    ['Kerja sama per unit', summary.byUnit],
   ]
 
   return (
@@ -472,6 +491,35 @@ export default function Dashboard() {
             onChange={setProdiId}
           />
         </div>
+        <p className="mb-3 mt-4 border-t pt-4 text-xs font-medium text-muted-foreground">
+          Filter tahun (berlaku untuk dokumen dibuat, kegiatan, dan rekap tahunan)
+        </p>
+        <div className="grid items-end gap-3 sm:grid-cols-3">
+          <UnitSelect
+            label="Dari tahun"
+            value={yearFrom}
+            options={yearOptions}
+            onChange={setYearFrom}
+          />
+          <UnitSelect
+            label="Sampai tahun"
+            value={yearTo}
+            options={yearOptions}
+            onChange={setYearTo}
+          />
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={loading || (!yearFrom && !yearTo)}
+            onClick={() => {
+              setYearFrom('')
+              setYearTo('')
+            }}
+          >
+            Reset tahun
+          </Button>
+        </div>
       </section>
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -535,6 +583,27 @@ export default function Dashboard() {
         </p>
       )}
 
+      <p className="mb-3 mt-6 text-xs font-medium text-muted-foreground">
+        Periode terpilih: {yearLabel}
+      </p>
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        {yearCards.map(({ label, value, icon: Icon, note }) => (
+          <div
+            key={label}
+            className={cn(cardClass, 'p-5')}
+          >
+            <div className="flex items-start justify-between">
+              <p className="text-sm text-muted-foreground">{label}</p>
+              <div className="rounded-lg bg-primary/10 p-2 text-primary">
+                <Icon size={17} />
+              </div>
+            </div>
+            <p className="mt-3 text-3xl font-semibold">{value}</p>
+            <p className="mt-1 text-xs text-muted-foreground">{note}</p>
+          </div>
+        ))}
+      </section>
+
       <section className={cn(cardClass, 'mt-6')}>
         <div className="border-b px-5 py-4">
           <h2 className="text-base font-semibold">Status dokumen</h2>
@@ -575,7 +644,10 @@ export default function Dashboard() {
         </div>
       </section>
 
-      <YearChart rows={summary.byYear} />
+      <YearChart
+        rows={summary.yearSeries}
+        label={yearLabel}
+      />
 
       <ExpiryList
         kind="KRITIS"

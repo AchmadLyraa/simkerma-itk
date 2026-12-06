@@ -9,4 +9,7 @@ export type DashboardFilters = {
   unitId?: string
   // Hanya untuk kartu status dan donut. Daftar kritis dan kedaluwarsa selalu semua jenis.
   documentType?: DashboardDocumentType
+  // Rentang tahun. Hanya untuk dokumen dibuat, kegiatan, dan rekap tahunan.
+  yearFrom?: number
+  yearTo?: number
 }

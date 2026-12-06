@@ -8,6 +8,13 @@ import {
 import { canChooseOwnerUnit, canInputRole, isAutoValidatedRole } from '../lib/roles'
 import { breakdownByChild, studyProgramsUnder, subtreeIds } from '../lib/org-tree'
 import { involvedUnitMessage } from '../lib/activity-rules'
+import {
+  documentYear,
+  normalizeYearRange,
+  yearBounds,
+  yearOptionsFrom,
+  yearSeries,
+} from '../lib/dashboard-years'
 
 let passed = 0
 function check(name: string, fn: () => void) {
@@ -214,6 +221,52 @@ check('kegiatan dan peserta ditolak jika unit bukan prodi terlibat', () => {
 check('prodi terlibat lolos', () => {
   assert.equal(involvedUnitMessage('kegiatan', ['p1', 'p2'], 'p2'), null)
   assert.equal(involvedUnitMessage('peserta', ['p1'], 'p1'), null)
+})
+
+check('rentang tahun: tidak valid diabaikan, terbalik ditukar', () => {
+  const reversed = normalizeYearRange(2026, 2024)
+  assert.equal(reversed.from, 2024)
+  assert.equal(reversed.to, 2026)
+  const invalid = normalizeYearRange('abc', 5)
+  assert.equal(invalid.from, undefined)
+  assert.equal(invalid.to, undefined)
+  const partial = normalizeYearRange('2025', undefined)
+  assert.equal(partial.from, 2025)
+  assert.equal(partial.to, undefined)
+})
+check('batas tahun: 1 Januari tahun awal sampai sebelum 1 Januari setelah tahun akhir', () => {
+  const bounds = yearBounds({ from: 2024, to: 2025 })
+  assert.equal(bounds.gte?.getTime(), new Date(2024, 0, 1).getTime())
+  assert.equal(bounds.lt?.getTime(), new Date(2026, 0, 1).getTime())
+  assert.deepEqual(yearBounds({}), {})
+})
+check('tahun dokumen: tanggal terbit, cadangan tanggal mulai, kosong = null', () => {
+  assert.equal(documentYear(new Date(2025, 5, 1), new Date(2023, 0, 1)), 2025)
+  assert.equal(documentYear(null, new Date(2023, 0, 1)), 2023)
+  assert.equal(documentYear(null, null), null)
+})
+check('pilihan tahun: dari terkecil sampai tahun berjalan', () => {
+  assert.deepEqual(yearOptionsFrom([2024, 2021], 2026), [2021, 2022, 2023, 2024, 2025, 2026])
+  assert.deepEqual(yearOptionsFrom([], 2026), [2026])
+})
+check('pilihan tahun dibatasi 60 tahun ke belakang', () => {
+  const options = yearOptionsFrom([1950], 2026)
+  assert.equal(options[0], 1966)
+  assert.equal(options.length, 61)
+})
+check('deret tahun: tahun kosong diisi 0 dan rentang dihormati', () => {
+  const years = [2024, 2024, 2026]
+  const options = [2023, 2024, 2025, 2026]
+  assert.deepEqual(yearSeries(years, options, {}), [
+    { year: 2023, count: 0 },
+    { year: 2024, count: 2 },
+    { year: 2025, count: 0 },
+    { year: 2026, count: 1 },
+  ])
+  assert.deepEqual(yearSeries(years, options, { from: 2024, to: 2025 }), [
+    { year: 2024, count: 2 },
+    { year: 2025, count: 0 },
+  ])
 })
 
 console.log(`${passed} tes lolos.`)
