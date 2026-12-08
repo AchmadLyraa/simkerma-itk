@@ -76,21 +76,27 @@ async function resolveDashboardScope(filters: DashboardFilters) {
 }
 
 // Dokumen dihitung ke unit pengusul, atau unit pemilik kerja sama jika unit pengusul kosong.
+// Mitra nonaktif tidak dipantau lagi: dokumen, kerja sama, dan kegiatannya tidak dihitung.
 function buildScopeWhere(ids: string[] | undefined) {
-  const documentUnit: NonNullable<DocumentWhere> = ids
-    ? {
-        OR: [
-          { ownerUnitId: { in: ids } },
-          { ownerUnitId: null, cooperation: { organizationalUnitId: { in: ids } } },
-        ],
-      }
-    : {}
-  const cooperationWhere: NonNullable<CooperationWhere> = ids
-    ? { organizationalUnitId: { in: ids } }
-    : {}
-  const activityWhere: NonNullable<ActivityWhere> = ids
-    ? { organizationalUnitId: { in: ids } }
-    : {}
+  const documentUnit: NonNullable<DocumentWhere> = {
+    ...(ids
+      ? {
+          OR: [
+            { ownerUnitId: { in: ids } },
+            { ownerUnitId: null, cooperation: { organizationalUnitId: { in: ids } } },
+          ],
+        }
+      : {}),
+    cooperation: { partner: { isActive: true } },
+  }
+  const cooperationWhere: NonNullable<CooperationWhere> = {
+    ...(ids ? { organizationalUnitId: { in: ids } } : {}),
+    partner: { isActive: true },
+  }
+  const activityWhere: NonNullable<ActivityWhere> = {
+    ...(ids ? { organizationalUnitId: { in: ids } } : {}),
+    cooperation: { partner: { isActive: true } },
+  }
   const partnerWhere: NonNullable<PartnerWhere> = {
     isActive: true,
     ...(ids ? { organizationalUnitId: { in: ids } } : {}),
@@ -244,7 +250,7 @@ export async function getDashboardSummary(filters: DashboardFilters = {}) {
       : prisma.activityDocument.count({
           where: {
             validationStatus: 'MENUNGGU_VALIDASI',
-            ...(ids ? { activity: { organizationalUnitId: { in: ids } } } : {}),
+            activity: activityWhere,
           },
         }),
     prisma.partner.findMany({
@@ -292,7 +298,7 @@ export async function getDashboardSummary(filters: DashboardFilters = {}) {
     }),
     prisma.cooperationTridharmaCategory.groupBy({
       by: ['tridharmaCategoryId'],
-      where: ids ? { cooperation: { organizationalUnitId: { in: ids } } } : undefined,
+      where: { cooperation: cooperationWhere },
       _count: { _all: true },
     }),
     prisma.cooperation.groupBy({

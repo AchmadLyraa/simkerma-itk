@@ -422,7 +422,7 @@ export default function Dashboard() {
     >
       <PageHeader
         title="Ringkasan"
-        description={`Mitra, dokumen, kegiatan, dan masa berlaku ${scopeText}.`}
+        description={`Mitra, dokumen, kegiatan, dan masa berlaku ${scopeText}. Mitra yang dinonaktifkan tidak dihitung.`}
         actions={
           summary.scope.canToggle ? (
             <div className="flex gap-2">

@@ -61,6 +61,8 @@ export function buildCooperationFilters(filters: CooperationFilters) {
     ]
   }
   if (filters.partnerId) where.partnerId = filters.partnerId
+  // Hanya mitra aktif yang dipantau masa berlakunya.
+  if (filters.expiry) where.partner = { isActive: true }
   if (filters.regionId) where.regionId = filters.regionId
   if (filters.unitId) where.organizationalUnitId = filters.unitId
   const activityType = filters.activityType?.trim()
