@@ -120,6 +120,10 @@ export default function PartnerDetailPage({ params }: { params: Promise<{ id: st
                   <span className={`${badgeBase} ${expiryBadgeClass[row.summary.mouStatus]}`}>
                     {expiryLabel[row.summary.mouStatus]}
                   </span>
+                ) : row.summary.mouClosed ? (
+                  <span className={`${badgeBase} bg-slate-100 text-slate-600 ring-slate-200`}>
+                    Selesai (tidak diperpanjang)
+                  </span>
                 ) : (
                   'Belum ada MoU valid'
                 )}
@@ -229,6 +233,7 @@ export default function PartnerDetailPage({ params }: { params: Promise<{ id: st
                       <ExpiryBadge
                         endDate={d.endDate}
                         superseded={!!d.supersededAt}
+                        closed={!!d.closedAt}
                         validated={d.validationStatus === 'TERVALIDASI'}
                       />
                     </div>

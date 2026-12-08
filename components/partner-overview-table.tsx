@@ -39,6 +39,7 @@ const expiryOptions = [
   { label: 'Kritis (3 bulan)', value: 'KRITIS' },
   { label: 'Kedaluwarsa', value: 'KEDALUWARSA' },
   { label: 'Belum ada MoU valid', value: 'TANPA_MOU' },
+  { label: 'Selesai (tidak diperpanjang)', value: 'SELESAI' },
 ]
 
 function FilterSelect({
@@ -231,6 +232,17 @@ export function PartnerOverviewTable() {
                   <span className={`${badgeBase} ${expiryBadgeClass[row.mouStatus]}`}>
                     {expiryLabel[row.mouStatus]}
                   </span>
+                ) : row.mouClosed ? (
+                  <div>
+                    <span
+                      className={`${badgeBase} bg-slate-100 text-slate-600 ring-slate-200`}
+                    >
+                      Selesai
+                    </span>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Kerja sama tidak diperpanjang
+                    </p>
+                  </div>
                 ) : (
                   <span className="text-xs text-muted-foreground">Belum ada MoU valid</span>
                 )}

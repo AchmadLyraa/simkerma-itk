@@ -339,13 +339,13 @@ export default function Dashboard() {
       label: 'MOU',
       value: summary.mou,
       icon: FileText,
-      note: 'Tervalidasi, termasuk yang sudah kedaluwarsa',
+      note: 'Tervalidasi, termasuk yang kedaluwarsa. Tidak termasuk yang diperpanjang atau selesai',
     },
     {
       label: 'PKS',
       value: summary.pks,
       icon: Handshake,
-      note: 'Tervalidasi, termasuk yang sudah kedaluwarsa',
+      note: 'Tervalidasi, termasuk yang kedaluwarsa. Tidak termasuk yang diperpanjang atau selesai',
     },
     {
       label: 'Kegiatan berjalan',
@@ -629,6 +629,11 @@ export default function Dashboard() {
               { label: 'Tanpa tanggal berakhir (IA)', value: expiry.noDate, tone: 'slate' },
               { label: 'Menunggu validasi', value: summary.pendingDocuments, tone: 'sky' },
               {
+                label: 'Selesai (tidak diperpanjang)',
+                value: summary.closedDocuments,
+                tone: 'teal',
+              },
+              {
                 label: 'Ditolak atau diperpanjang',
                 value: Math.max(
                   0,
@@ -637,7 +642,8 @@ export default function Dashboard() {
                       expiry.soon +
                       expiry.expired +
                       expiry.noDate +
-                      summary.pendingDocuments),
+                      summary.pendingDocuments +
+                      summary.closedDocuments),
                 ),
                 tone: 'violet',
               },
@@ -663,7 +669,7 @@ export default function Dashboard() {
         kind="KEDALUWARSA"
         filters={filters}
         title="Kedaluwarsa"
-        note="Dokumen tervalidasi yang sudah melewati tanggal berakhir dan belum diperpanjang."
+        note="Dokumen tervalidasi yang sudah melewati tanggal berakhir, belum diperpanjang, dan belum ditandai selesai."
         emptyText="Tidak ada dokumen kedaluwarsa."
       />
 
@@ -673,7 +679,8 @@ export default function Dashboard() {
             <h2 className="text-base font-semibold">Mitra, kerja sama, dan dokumen per unit</h2>
             <p className="mt-1 text-xs text-muted-foreground">
               Angka tiap baris milik unit itu sendiri, tidak dijumlahkan dengan unit di bawahnya.
-              MOU, PKS, dan IA: tervalidasi dan belum diperpanjang, dihitung ke unit pengusul.
+              MOU, PKS, dan IA: tervalidasi, belum diperpanjang, dan belum ditandai selesai, dihitung
+              ke unit pengusul.
               Mitra: mitra unik dari kerja sama milik unit atau dokumen yang diusulkan unit itu.
             </p>
           </div>
@@ -723,8 +730,9 @@ export default function Dashboard() {
           <div className="border-b px-5 py-4">
             <h2 className="text-base font-semibold">Rincian per unit</h2>
             <p className="mt-1 text-xs text-muted-foreground">
-              Dokumen tervalidasi di bawah {summary.breakdownBase}, dihitung ke unit pengusul.
-              Aktif = belum berakhir, tidak aktif = kedaluwarsa.
+              Dokumen tervalidasi di bawah {summary.breakdownBase}, dihitung ke unit pengusul
+              (tanpa yang diperpanjang atau selesai). Aktif = belum berakhir, tidak aktif =
+              kedaluwarsa.
             </p>
           </div>
           <div className="overflow-x-auto">

@@ -204,6 +204,7 @@ export async function getDashboardSummary(filters: DashboardFilters = {}) {
     docCritical,
     docExpired,
     docNoDate,
+    docClosed,
     pendingDocs,
     pendingActivityDocs,
     recentPartners,
@@ -242,6 +243,16 @@ export async function getDashboardSummary(filters: DashboardFilters = {}) {
     }),
     prisma.cooperationDocument.count({
       where: { ...validatedLive, ...documentUnit, ...typeWhere, endDate: null },
+    }),
+    // Dokumen tervalidasi yang ditandai selesai (kerja sama tidak diperpanjang).
+    prisma.cooperationDocument.count({
+      where: {
+        validationStatus: 'TERVALIDASI',
+        supersededAt: null,
+        closedAt: { not: null },
+        ...documentUnit,
+        ...typeWhere,
+      },
     }),
     prisma.cooperationDocument.count({
       where: { validationStatus: 'MENUNGGU_VALIDASI', ...documentUnit, ...typeWhere },
@@ -442,6 +453,7 @@ export async function getDashboardSummary(filters: DashboardFilters = {}) {
     pks: pksCount,
     activitiesOngoing,
     documents,
+    closedDocuments: docClosed,
     pendingValidation: pendingDocs + pendingActivityDocs,
     pendingDocuments: pendingDocs,
     expiry: {

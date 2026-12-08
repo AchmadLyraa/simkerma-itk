@@ -265,6 +265,7 @@ export default function CooperationDetailPage({ params }: { params: Promise<{ id
                         <ExpiryBadge
                           endDate={d.endDate}
                           superseded={!!d.supersededAt}
+                          closed={!!d.closedAt}
                           validated={d.validationStatus === 'TERVALIDASI'}
                         />
                       </div>
