@@ -182,6 +182,8 @@ export async function getDashboardSummary(filters: DashboardFilters = {}) {
   const now = new Date()
   const in3 = addMonths(now, CRITICAL_MONTHS)
   const in6 = addMonths(now, WARNING_MONTHS)
+  const recentSince = new Date(now)
+  recentSince.setDate(recentSince.getDate() - 30)
 
   const [
     partners,
@@ -246,12 +248,12 @@ export async function getDashboardSummary(filters: DashboardFilters = {}) {
           },
         }),
     prisma.partner.findMany({
-      where: partnerWhere,
+      where: { ...partnerWhere, createdAt: { gte: recentSince } },
       include: {
         category: true,
         contacts: { where: { isPrimary: true }, take: 1 },
       },
-      orderBy: { updatedAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: 10,
     }),
     // Semua dokumen tervalidasi di scope (termasuk yang diperpanjang atau kedaluwarsa),

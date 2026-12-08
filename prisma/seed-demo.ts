@@ -165,7 +165,7 @@ function buildDocs(scenario: Scenario, name: string, index: number): DocSpec[] {
       type: 'IA',
       title: `IA ${name} Magang ${start.getFullYear()}`,
       start,
-      end: null,
+      end: parent.end,
       status,
       parentKey: parent.key,
     }
@@ -258,6 +258,7 @@ async function main() {
   let newPartners = 0
   let newCooperations = 0
   let newDocuments = 0
+  let updatedDocuments = 0
 
   for (const [i, entry] of PARTNERS.entries()) {
     const faculty = faculties[facultyIndex(i) % faculties.length]
@@ -311,10 +312,18 @@ async function main() {
     for (const spec of buildDocs(scenario, entry.name, i)) {
       const existing = await prisma.cooperationDocument.findFirst({
         where: { cooperationId: cooperation.id, title: spec.title },
-        select: { id: true },
+        select: { id: true, endDate: true },
       })
       if (existing) {
         idByKey.set(spec.key, existing.id)
+        // IA demo lama dibuat tanpa tanggal berakhir: lengkapi (hanya IA, hanya yang masih kosong).
+        if (spec.type === 'IA' && spec.end && !existing.endDate) {
+          await prisma.cooperationDocument.update({
+            where: { id: existing.id },
+            data: { endDate: spec.end },
+          })
+          updatedDocuments++
+        }
         continue
       }
       const reviewed = spec.status !== 'MENUNGGU_VALIDASI'
@@ -346,7 +355,7 @@ async function main() {
   }
 
   console.log(
-    `Seed demo selesai: ${newPartners} mitra, ${newCooperations} kerja sama, ${newDocuments} dokumen baru.`,
+    `Seed demo selesai: ${newPartners} mitra, ${newCooperations} kerja sama, ${newDocuments} dokumen baru, ${updatedDocuments} IA dilengkapi tanggal berakhir.`,
   )
 }
 

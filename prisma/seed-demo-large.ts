@@ -51,6 +51,10 @@ function addMonthsTo(date: Date, months: number) {
   return d
 }
 
+function earlier(a: Date, b: Date) {
+  return a < b ? a : b
+}
+
 function daysAgo(days: number) {
   const d = today()
   d.setDate(d.getDate() - days)
@@ -98,6 +102,7 @@ async function main() {
   }
 
   let newDocuments = 0
+  let updatedDocuments = 0
   let newActivities = 0
   let newParticipants = 0
   let newEvidence = 0
@@ -131,12 +136,24 @@ async function main() {
         const title = `IA ${partnerName} Kegiatan ${n + 1}`
         const exists = await prisma.cooperationDocument.findFirst({
           where: { cooperationId: cooperation.id, title },
-          select: { id: true },
+          select: { id: true, endDate: true },
         })
-        if (exists) continue
+        const start = addMonthsTo(mou.startDate, 2 + n)
+        // IA punya masa berlaku sendiri, tidak melewati tanggal berakhir MoU induknya.
+        const end = earlier(mou.endDate, addMonthsTo(today(), 8 + n * 6 + (i % 4) * 3))
+        if (exists) {
+          // IA lama dibuat tanpa tanggal berakhir: lengkapi yang masih kosong.
+          if (!exists.endDate) {
+            await prisma.cooperationDocument.update({
+              where: { id: exists.id },
+              data: { endDate: end },
+            })
+            updatedDocuments++
+          }
+          continue
+        }
         const status = pickStatus(i + n)
         const reviewed = status !== 'MENUNGGU_VALIDASI'
-        const start = addMonthsTo(mou.startDate, 2 + n)
         await prisma.cooperationDocument.create({
           data: {
             cooperationId: cooperation.id,
@@ -148,7 +165,7 @@ async function main() {
             fileUrl: `https://example.com/dokumen/${slug(title)}`,
             issueDate: start,
             startDate: start,
-            endDate: null,
+            endDate: end,
             validationStatus: status,
             validationNote: status === 'DITOLAK' ? REJECT_NOTE : null,
             validatedAt: reviewed ? daysAgo(5 + i) : null,
@@ -246,7 +263,7 @@ async function main() {
   }
 
   console.log(
-    `Seed besar selesai: ${newDocuments} dokumen, ${newActivities} kegiatan, ${newParticipants} peserta, ${newEvidence} laporan kegiatan baru.`,
+    `Seed besar selesai: ${newDocuments} dokumen, ${newActivities} kegiatan, ${newParticipants} peserta, ${newEvidence} laporan kegiatan baru, ${updatedDocuments} IA dilengkapi tanggal berakhir.`,
   )
 }
 

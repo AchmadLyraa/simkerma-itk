@@ -580,7 +580,8 @@ export default function Dashboard() {
       </section>
       {expiry.noDate > 0 && (
         <p className="mt-2 text-xs text-muted-foreground">
-          {expiry.noDate} dokumen belum memiliki tanggal berakhir.
+          {expiry.noDate} dokumen (umumnya IA) tidak memiliki tanggal berakhir, jadi masa
+          berlakunya tidak dipantau.
         </p>
       )}
 
@@ -762,9 +763,9 @@ export default function Dashboard() {
       <section className={cn(cardClass, 'mt-6')}>
         <div className="flex flex-col gap-3 border-b px-5 py-4 md:flex-row md:items-center md:justify-between">
           <div>
-            <h2 className="text-base font-semibold">Mitra terbaru</h2>
+            <h2 className="text-base font-semibold">Mitra baru (30 hari terakhir)</h2>
             <p className="mt-1 text-xs text-muted-foreground">
-              Mitra aktif milik {scopeText}.
+              Mitra aktif milik {scopeText} yang ditambahkan dalam 30 hari terakhir, maksimal 10.
             </p>
           </div>
           <div className="relative w-full md:w-72">
@@ -787,7 +788,7 @@ export default function Dashboard() {
                 <th className="px-5 py-3">Nama mitra</th>
                 <th className="px-5 py-3">Kategori</th>
                 <th className="px-5 py-3">Kontak</th>
-                <th className="px-5 py-3">Diperbarui</th>
+                <th className="px-5 py-3">Ditambahkan</th>
               </tr>
             </thead>
             <tbody className="divide-y">
@@ -806,7 +807,7 @@ export default function Dashboard() {
                   </td>
                   <td className="px-5 py-3">{partner.category?.name ?? '-'}</td>
                   <td className="px-5 py-3">{partner.contacts[0]?.name ?? '-'}</td>
-                  <td className="px-5 py-3">{formatDate(partner.updatedAt)}</td>
+                  <td className="px-5 py-3">{formatDate(partner.createdAt)}</td>
                 </tr>
               ))}
               {partners.length === 0 && (
@@ -815,7 +816,9 @@ export default function Dashboard() {
                     colSpan={4}
                     className="px-5 py-8 text-center text-sm text-muted-foreground"
                   >
-                    Tidak ada mitra.
+                    {query.trim()
+                      ? 'Tidak ada mitra yang cocok.'
+                      : 'Tidak ada mitra baru dalam 30 hari terakhir.'}
                   </td>
                 </tr>
               )}
