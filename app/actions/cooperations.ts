@@ -13,6 +13,7 @@ import { safe } from '@/lib/error-message'
 import { deleteObject } from '@/lib/s3'
 import { buildCooperationFilters, type CooperationFilters } from '@/lib/cooperation-filters'
 import { canChooseOwnerUnit } from '@/lib/roles'
+import { proposingUnitMessage } from '@/lib/org-tree'
 import { resolvePage, type PaginationInput } from '@/lib/pagination'
 
 type Scope = Awaited<ReturnType<typeof requireScope>>
@@ -174,9 +175,11 @@ export async function createCooperation(input: CooperationInput) {
     if (canChooseOwnerUnit(role)) {
       const unit = await prisma.organizationalUnit.findUnique({
         where: { id: ownerUnitId },
-        select: { id: true },
+        select: { id: true, type: true },
       })
       if (!unit) throw new Error('NOT_FOUND')
+      const unitMessage = proposingUnitMessage(unit.type)
+      if (unitMessage) throw new Error(unitMessage)
       if (ids && !ids.includes(ownerUnitId)) throw new Error('FORBIDDEN_SCOPE')
     }
 

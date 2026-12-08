@@ -6,7 +6,13 @@ import {
   summarizePartnerDocuments,
 } from '../lib/document-rules'
 import { canChooseOwnerUnit, canInputRole, isAutoValidatedRole } from '../lib/roles'
-import { breakdownByChild, studyProgramsUnder, subtreeIds } from '../lib/org-tree'
+import {
+  breakdownByChild,
+  isProposingUnit,
+  proposingUnitMessage,
+  studyProgramsUnder,
+  subtreeIds,
+} from '../lib/org-tree'
 import { involvedUnitMessage } from '../lib/activity-rules'
 import { unitSummaryRows } from '../lib/unit-summary'
 import {
@@ -330,6 +336,20 @@ check('ringkasan per unit: unit yang induknya tidak ada di daftar menjadi akar',
       ['p1', 1],
     ],
   )
+})
+
+check('unit pengusul: semua unit kecuali Institut', () => {
+  assert.equal(isProposingUnit('FACULTY'), true)
+  assert.equal(isProposingUnit('DEPARTMENT'), true)
+  assert.equal(isProposingUnit('STUDY_PROGRAM'), true)
+  assert.equal(isProposingUnit('INSTITUTION'), false)
+  assert.equal(isProposingUnit(null), false)
+  assert.equal(isProposingUnit(undefined), false)
+})
+check('pesan unit pengusul: galat hanya untuk Institut', () => {
+  assert.equal(proposingUnitMessage('FACULTY'), null)
+  assert.equal(proposingUnitMessage('STUDY_PROGRAM'), null)
+  assert.ok(proposingUnitMessage('INSTITUTION')?.includes('tidak boleh Institut'))
 })
 
 console.log(`${passed} tes lolos.`)

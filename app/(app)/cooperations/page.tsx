@@ -17,8 +17,8 @@ import { searchPartnerOptions } from '@/app/actions/partners'
 import { RemoteSelect } from '@/components/remote-select'
 import { getScopedOrganizationalUnits } from '@/app/actions/organizational-units'
 import { errorMessage } from '@/lib/error-message'
-import { canChooseOwnerUnit, canInputRole } from '@/lib/roles'
-import { studyProgramsUnder } from '@/lib/org-tree'
+import { canChooseOwnerUnit, canInputRole, unitTypeLabel } from '@/lib/roles'
+import { isProposingUnit, studyProgramsUnder } from '@/lib/org-tree'
 import { DEFAULT_PAGE_SIZE } from '@/lib/pagination'
 import { Pagination } from '@/components/pagination'
 import { PartnerOverviewTable } from '@/components/partner-overview-table'
@@ -216,7 +216,13 @@ export default function CooperationsPage() {
           {
             name: 'organizationalUnitId',
             label: 'Unit pengusul',
-            options: units.map((x) => ({ label: `${x.name} (${x.type})`, value: x.id })),
+            options: units
+              .filter((x) => isProposingUnit(x.type))
+              .map((x) => ({
+                label: `${x.name} (${unitTypeLabel[x.type] ?? x.type})`,
+                value: x.id,
+              })),
+            helpText: 'Fakultas, jurusan, atau program studi yang mengusulkan (bukan Institut).',
             required: true,
           },
         ]

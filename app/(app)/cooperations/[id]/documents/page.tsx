@@ -22,6 +22,7 @@ import { errorMessage } from '@/lib/error-message'
 import { getCurrentUser } from '@/app/actions/auth'
 import { getScopedOrganizationalUnits } from '@/app/actions/organizational-units'
 import { canChooseOwnerUnit, unitTypeLabel } from '@/lib/roles'
+import { isProposingUnit } from '@/lib/org-tree'
 
 type Info = { name: string; partnerName: string; unitName: string }
 
@@ -172,10 +173,12 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
         if (!user || !canChooseOwnerUnit(String(user.role))) return
         const units = await getScopedOrganizationalUnits()
         setOwnerUnits(
-          units.map((u) => ({
-            label: `${u.name} (${unitTypeLabel[u.type] ?? u.type})`,
-            value: u.id,
-          })),
+          units
+            .filter((u) => isProposingUnit(u.type))
+            .map((u) => ({
+              label: `${u.name} (${unitTypeLabel[u.type] ?? u.type})`,
+              value: u.id,
+            })),
         )
       })
       .catch(() => setOwnerUnits(undefined))

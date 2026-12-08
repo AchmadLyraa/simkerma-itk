@@ -105,3 +105,15 @@ export function subtreeIds(units: UnitNode[], unitId: string): string[] {
   }
   return [...included]
 }
+
+// Unit pengusul: semua unit kecuali Institut (akar), supaya kerja sama dan dokumen selalu
+// masuk ke bagian fakultas, jurusan, atau prodi.
+export function isProposingUnit(type: string | null | undefined) {
+  return !!type && type !== 'INSTITUTION'
+}
+
+// Pesan galat jika unit pengusul tidak boleh dipakai. null = lolos.
+export function proposingUnitMessage(type: string | null | undefined) {
+  if (isProposingUnit(type)) return null
+  return 'Unit pengusul tidak boleh Institut. Pilih fakultas, jurusan, atau program studi.'
+}

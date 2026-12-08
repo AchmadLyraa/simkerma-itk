@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { KeyboardEvent, useEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { inputClass } from '@/components/ui/field-styles'
 import { cn } from '@/lib/utils'
@@ -15,9 +15,12 @@ type RemoteSelectProps = {
   placeholder?: string
   disabled?: boolean
   className?: string
+  // Batas jumlah hasil dari server. Pada jumlah ini muncul petunjuk untuk mengetik lebih spesifik.
+  limit?: number
 }
 
 // Pilihan dicari ke server saat mengetik (jeda 250 ms), maksimal sesuai yang dikembalikan search.
+// Enter memilih hasil yang tersorot dan tidak mengirim form.
 export function RemoteSelect({
   value,
   selectedLabel,
@@ -26,12 +29,14 @@ export function RemoteSelect({
   placeholder = 'Ketik untuk mencari',
   disabled,
   className,
+  limit = 20,
 }: RemoteSelectProps) {
   const [query, setQuery] = useState('')
   const [options, setOptions] = useState<RemoteOption[]>([])
   const [open, setOpen] = useState(false)
   const [loading, setLoading] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [active, setActive] = useState(0)
   const requestId = useRef(0)
 
   useEffect(() => {
@@ -43,6 +48,7 @@ export function RemoteSelect({
         .then((rows) => {
           if (id !== requestId.current) return
           setOptions(rows)
+          setActive(0)
           setFailed(false)
         })
         .catch(() => {
@@ -56,6 +62,36 @@ export function RemoteSelect({
     }, 250)
     return () => clearTimeout(timer)
   }, [query, open, value])
+
+  function pick(option: RemoteOption) {
+    onChange(option.value, option.label)
+    setOpen(false)
+    setQuery('')
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'Escape') {
+      setOpen(false)
+      return
+    }
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      if (options.length === 0) return
+      event.preventDefault()
+      setOpen(true)
+      setActive((index) =>
+        event.key === 'ArrowDown'
+          ? Math.min(index + 1, options.length - 1)
+          : Math.max(index - 1, 0),
+      )
+      return
+    }
+    if (event.key === 'Enter') {
+      // Enter di dalam form tidak boleh mengirim form sebelum pilihan dibuat.
+      event.preventDefault()
+      const option = options[active]
+      if (open && !loading && !failed && option) pick(option)
+    }
+  }
 
   if (value) {
     return (
@@ -85,7 +121,8 @@ export function RemoteSelect({
         disabled={disabled}
         placeholder={placeholder}
         onFocus={() => setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onBlur={() => setOpen(false)}
+        onKeyDown={onKeyDown}
         onChange={(e) => {
           setQuery(e.target.value)
           setOpen(true)
@@ -93,7 +130,12 @@ export function RemoteSelect({
         className={cn(inputClass, className)}
       />
       {open && (
-        <div className="max-h-48 overflow-y-auto rounded-lg border bg-card text-sm shadow-sm">
+        <div
+          // Menekan opsi tidak boleh memindahkan fokus dari kotak, supaya daftar tidak tertutup
+          // sebelum klik selesai.
+          onMouseDown={(e) => e.preventDefault()}
+          className="max-h-48 overflow-y-auto rounded-lg border bg-card text-sm shadow-sm"
+        >
           {loading && <p className="px-3 py-2 text-muted-foreground">Mencari...</p>}
           {!loading && failed && (
             <p className="px-3 py-2 text-destructive">Gagal memuat pilihan.</p>
@@ -102,20 +144,25 @@ export function RemoteSelect({
             <p className="px-3 py-2 text-muted-foreground">Tidak ada hasil.</p>
           )}
           {!loading &&
-            options.map((option) => (
+            options.map((option, index) => (
               <button
                 key={option.value}
                 type="button"
-                className="block w-full px-3 py-2 text-left hover:bg-muted"
-                onClick={() => {
-                  onChange(option.value, option.label)
-                  setOpen(false)
-                  setQuery('')
-                }}
+                className={cn(
+                  'block w-full px-3 py-2 text-left hover:bg-muted',
+                  index === active && 'bg-muted',
+                )}
+                onMouseEnter={() => setActive(index)}
+                onClick={() => pick(option)}
               >
                 {option.label}
               </button>
             ))}
+          {!loading && !failed && options.length >= limit && (
+            <p className="border-t px-3 py-2 text-xs text-muted-foreground">
+              Menampilkan {options.length} hasil pertama. Ketik nama untuk mempersempit.
+            </p>
+          )}
         </div>
       )}
     </div>

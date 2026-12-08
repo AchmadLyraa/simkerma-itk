@@ -7,6 +7,7 @@ import {
   scopedOrganizationalUnitIds,
 } from '@/lib/rbac'
 import { canChooseOwnerUnit, isAutoValidatedRole } from '@/lib/roles'
+import { proposingUnitMessage } from '@/lib/org-tree'
 import { writeAuditLog } from '@/lib/audit'
 import { deleteObject, putObject, signedDownloadUrl } from '@/lib/s3'
 import { mouRequirementMessage } from '@/lib/document-rules'
@@ -233,9 +234,11 @@ export async function saveCooperationDocument(scope: Scope, formData: FormData) 
   if (chooser) {
     const unit = await prisma.organizationalUnit.findUnique({
       where: { id: ownerUnitId },
-      select: { id: true },
+      select: { id: true, type: true },
     })
     if (!unit) throw new Error('NOT_FOUND')
+    const unitMessage = proposingUnitMessage(unit.type)
+    if (unitMessage) throw new Error(unitMessage)
     if (ids && !ids.includes(ownerUnitId)) throw new Error('FORBIDDEN_SCOPE')
   }
 
