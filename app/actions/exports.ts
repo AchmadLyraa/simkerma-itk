@@ -74,11 +74,13 @@ function addDocumentSheet(workbook: ExcelJS.Workbook, documents: ExportDocument[
   for (const d of documents) {
     const expiry = d.supersededAt
       ? 'Diperpanjang'
-      : d.validationStatus === 'DITOLAK'
-        ? 'Ditolak, tidak dipantau'
-        : d.validationStatus !== 'TERVALIDASI'
-          ? 'Menunggu validasi'
-          : expiryLabel[getExpiryStatus(d.endDate)]
+      : d.closedAt
+        ? 'Selesai (tidak diperpanjang)'
+        : d.validationStatus === 'DITOLAK'
+          ? 'Ditolak, tidak dipantau'
+          : d.validationStatus !== 'TERVALIDASI'
+            ? 'Menunggu validasi'
+            : expiryLabel[getExpiryStatus(d.endDate)]
     sheet.addRow({
       cooperation: d.cooperation.name,
       partner: d.cooperation.partner.name,

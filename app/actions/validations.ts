@@ -173,6 +173,68 @@ export async function getValidationHistory(pagination: PaginationInput = {}) {
   return { rows, total, page, pageSize }
 }
 
+// Tandai dokumen tervalidasi sebagai selesai (kerja sama tidak diperpanjang). Dokumen tetap ada di
+// arsip, tapi tidak dihitung kritis atau kedaluwarsa lagi.
+export async function markDocumentNotRenewed(id: string, note: string) {
+  return safe(async () => {
+    const scope = await requireScope()
+    if (!canValidateDocument(String(scope.role))) throw new Error('FORBIDDEN')
+    const clean = note?.trim()
+    if (!clean) throw new Error('Catatan wajib diisi saat menandai dokumen selesai')
+    const existing = await prisma.cooperationDocument.findUnique({ where: { id } })
+    if (!existing) throw new Error('NOT_FOUND')
+    if (existing.validationStatus !== 'TERVALIDASI') {
+      throw new Error('Hanya dokumen tervalidasi yang dapat ditandai selesai.')
+    }
+    if (existing.supersededAt) throw new Error('Dokumen ini sudah diperpanjang.')
+    if (existing.closedAt) throw new Error('Dokumen ini sudah ditandai selesai.')
+    const renewals = await prisma.cooperationDocument.count({
+      where: { renewsDocumentId: id, validationStatus: { not: 'DITOLAK' } },
+    })
+    if (renewals > 0) {
+      throw new Error('Dokumen ini sudah memiliki perpanjangan yang diajukan atau divalidasi.')
+    }
+    const row = await prisma.cooperationDocument.update({
+      where: { id },
+      data: { closedAt: new Date(), closedNote: clean },
+    })
+    await writeAuditLog({
+      userId: scope.userId,
+      action: 'document.close',
+      entityType: 'CooperationDocument',
+      entityId: id,
+      oldValue: { closedAt: null },
+      newValue: { closedAt: row.closedAt, note: clean, title: existing.title },
+    })
+    revalidatePath('/')
+    return { id: row.id }
+  })
+}
+
+export async function reopenDocument(id: string) {
+  return safe(async () => {
+    const scope = await requireScope()
+    if (!canValidateDocument(String(scope.role))) throw new Error('FORBIDDEN')
+    const existing = await prisma.cooperationDocument.findUnique({ where: { id } })
+    if (!existing) throw new Error('NOT_FOUND')
+    if (!existing.closedAt) throw new Error('Dokumen ini belum ditandai selesai.')
+    const row = await prisma.cooperationDocument.update({
+      where: { id },
+      data: { closedAt: null, closedNote: null },
+    })
+    await writeAuditLog({
+      userId: scope.userId,
+      action: 'document.reopen',
+      entityType: 'CooperationDocument',
+      entityId: id,
+      oldValue: { closedAt: existing.closedAt, note: existing.closedNote },
+      newValue: { closedAt: null, title: existing.title },
+    })
+    revalidatePath('/')
+    return { id: row.id }
+  })
+}
+
 export async function validateCooperationDocument(
   id: string,
   decision: Decision,

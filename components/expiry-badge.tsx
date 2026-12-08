@@ -5,15 +5,21 @@ const base = 'inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs fon
 export function ExpiryBadge({
   endDate,
   superseded,
+  closed,
   validated,
 }: {
   endDate?: Date | string | null
   superseded?: boolean
+  // true = ditandai selesai (kerja sama tidak diperpanjang), tidak dipantau lagi.
+  closed?: boolean
   // false = belum tervalidasi, belum dipantau. undefined = tampilkan status apa adanya.
   validated?: boolean
 }) {
   if (superseded) {
     return <span className={`${base} bg-muted text-muted-foreground ring-border`}>Diperpanjang</span>
+  }
+  if (closed) {
+    return <span className={`${base} bg-slate-100 text-slate-600 ring-slate-200`}>Selesai</span>
   }
   if (validated === false) {
     return <span className={`${base} bg-muted text-muted-foreground ring-border`}>Belum dipantau</span>

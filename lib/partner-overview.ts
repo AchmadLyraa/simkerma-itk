@@ -30,6 +30,7 @@ export async function listPartnerOverview(filters: PartnerOverviewFilters = {}) 
               validationStatus: true,
               endDate: true,
               supersededAt: true,
+              closedAt: true,
             },
           },
         },
@@ -56,7 +57,9 @@ export async function listPartnerOverview(filters: PartnerOverviewFilters = {}) 
 
   const expiry = PARTNER_EXPIRY_FILTERS.find((value) => value === filters.expiry)
   if (!expiry) return all
-  return all.filter((row) =>
-    expiry === 'TANPA_MOU' ? row.mouStatus === null : row.mouStatus === expiry,
-  )
+  return all.filter((row) => {
+    if (expiry === 'SELESAI') return row.mouClosed
+    if (expiry === 'TANPA_MOU') return row.mouStatus === null && !row.mouClosed
+    return row.mouStatus === expiry
+  })
 }

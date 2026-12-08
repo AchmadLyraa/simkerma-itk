@@ -8,10 +8,14 @@ export type RuleDocument = {
 
 export type PartnerDocument = RuleDocument & {
   supersededAt: Date | string | null
+  // Ditandai selesai (tidak diperpanjang) oleh LPPM atau Super Admin.
+  closedAt?: Date | string | null
 }
 
 export type PartnerSummary = {
   mouStatus: ExpiryStatus | null
+  // true = MOU terakhir mitra ditandai selesai: tidak dipantau dan bukan "kedaluwarsa".
+  mouClosed: boolean
   mouEndDate: Date | string | null
   pksCount: number
   iaCount: number
@@ -24,6 +28,7 @@ export const PARTNER_EXPIRY_FILTERS = [
   'KRITIS',
   'KEDALUWARSA',
   'TANPA_MOU',
+  'SELESAI',
 ] as const
 
 export type PartnerOverviewFilters = {
@@ -75,10 +80,16 @@ export function summarizePartnerDocuments(
   docs: PartnerDocument[],
   now: Date = new Date(),
 ): PartnerSummary {
-  const latestMou = pickLatestMou(docs)
-  const live = docs.filter((d) => d.validationStatus === 'TERVALIDASI' && !d.supersededAt)
+  // MOU yang belum ditandai selesai diutamakan; jika tidak ada, MOU terakhir yang sudah selesai.
+  const openMou = pickLatestMou(docs.filter((d) => !d.closedAt))
+  const latestMou = openMou ?? pickLatestMou(docs)
+  const closed = !openMou && !!latestMou
+  const live = docs.filter(
+    (d) => d.validationStatus === 'TERVALIDASI' && !d.supersededAt && !d.closedAt,
+  )
   return {
-    mouStatus: latestMou ? getExpiryStatus(latestMou.endDate, now) : null,
+    mouStatus: latestMou && !closed ? getExpiryStatus(latestMou.endDate, now) : null,
+    mouClosed: closed,
     mouEndDate: latestMou ? latestMou.endDate : null,
     pksCount: live.filter((d) => d.documentType === 'PKS').length,
     iaCount: live.filter((d) => d.documentType === 'IA').length,

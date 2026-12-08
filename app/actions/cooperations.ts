@@ -146,6 +146,7 @@ export async function getCooperations(
           endDate: true,
           validationStatus: true,
           supersededAt: true,
+          closedAt: true,
         },
       },
       organizationalUnit: { select: { name: true } },

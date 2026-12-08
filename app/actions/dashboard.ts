@@ -104,10 +104,12 @@ function buildScopeWhere(ids: string[] | undefined) {
   return { documentUnit, cooperationWhere, activityWhere, partnerWhere }
 }
 
-// Hanya dokumen tervalidasi yang dipantau, dan yang sudah diperpanjang tidak dihitung.
+// Hanya dokumen tervalidasi yang dipantau. Yang sudah diperpanjang atau ditandai selesai
+// (kerja sama tidak dilanjutkan) tidak dihitung.
 const validatedLive = {
   validationStatus: 'TERVALIDASI' as const,
   supersededAt: null,
+  closedAt: null,
 }
 
 // Dokumen dengan tanggal terbit (cadangan: tanggal mulai) di dalam batas. Tanpa batas = semua.

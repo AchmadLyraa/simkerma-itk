@@ -44,6 +44,7 @@ export function buildCooperationFilters(filters: CooperationFilters) {
   if (filters.expiry) {
     // Hanya dokumen tervalidasi yang dipantau, dan yang sudah diperpanjang tidak dihitung.
     docWhere.supersededAt = null
+    docWhere.closedAt = null
     if (!docWhere.validationStatus) docWhere.validationStatus = 'TERVALIDASI'
   }
 

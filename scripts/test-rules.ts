@@ -367,4 +367,35 @@ check('satu MOU per mitra: perpanjangan dari dokumen yang bukan MOU hidup ditola
   assert.ok(singleMouMessage(['m1'], 'm2')?.includes('MOU aktif'))
 })
 
+check('mitra: semua MOU selesai = status null dan mouClosed', () => {
+  const summary = summarizePartnerDocuments(
+    [{ ...full('MOU', 'TERVALIDASI', new Date(2026, 9, 1)), closedAt: new Date(2026, 9, 2) }],
+    now,
+  )
+  assert.equal(summary.mouStatus, null)
+  assert.equal(summary.mouClosed, true)
+})
+check('mitra: MOU yang belum selesai diutamakan atas MOU selesai yang berakhir lebih jauh', () => {
+  const summary = summarizePartnerDocuments(
+    [
+      { ...full('MOU', 'TERVALIDASI', new Date(2030, 0, 1)), closedAt: new Date(2026, 9, 2) },
+      full('MOU', 'TERVALIDASI', new Date(2028, 0, 1)),
+    ],
+    now,
+  )
+  assert.equal(summary.mouStatus, 'AKTIF')
+  assert.equal(summary.mouClosed, false)
+})
+check('mitra: PKS yang selesai tidak dihitung', () => {
+  const summary = summarizePartnerDocuments(
+    [
+      full('MOU', 'TERVALIDASI', new Date(2030, 0, 1)),
+      { ...full('PKS', 'TERVALIDASI', new Date(2028, 0, 1)), closedAt: new Date(2026, 9, 2) },
+      full('PKS', 'TERVALIDASI', new Date(2028, 0, 1)),
+    ],
+    now,
+  )
+  assert.equal(summary.pksCount, 1)
+})
+
 console.log(`${passed} tes lolos.`)

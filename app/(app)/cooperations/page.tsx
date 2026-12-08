@@ -444,7 +444,8 @@ export default function CooperationsPage() {
             Dokumen: <span className="whitespace-nowrap">{documentSummary(row.documents)}</span>,
             'Masa berlaku': (() => {
               const live = row.documents.filter(
-                (d: any) => d.validationStatus === 'TERVALIDASI' && !d.supersededAt,
+                (d: any) =>
+                  d.validationStatus === 'TERVALIDASI' && !d.supersededAt && !d.closedAt,
               )
               const status = mostUrgentExpiry(live.map((d: any) => d.endDate))
               if (!status) {

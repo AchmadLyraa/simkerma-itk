@@ -96,6 +96,12 @@ export async function listCooperationDocuments(
         ...d,
         ownerUnitName: d.ownerUnit?.name ?? cooperation.organizationalUnit.name,
         canModify: canModify(role, ownerInScope, d.validationStatus),
+        canClose:
+          canValidateDocument(role) &&
+          d.validationStatus === 'TERVALIDASI' &&
+          !d.supersededAt &&
+          !d.closedAt,
+        canReopen: canValidateDocument(role) && !!d.closedAt,
       }
     }),
     options: options.map((d) => ({

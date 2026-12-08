@@ -18,6 +18,7 @@ import {
   listCooperationDocuments,
   updateCooperationDocument,
 } from '@/app/actions/documents'
+import { markDocumentNotRenewed, reopenDocument } from '@/app/actions/validations'
 import { errorMessage } from '@/lib/error-message'
 import { getCurrentUser } from '@/app/actions/auth'
 import { getScopedOrganizationalUnits } from '@/app/actions/organizational-units'
@@ -132,6 +133,8 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
   const [error, setError] = useState<string | null>(null)
   const [deleting, setDeleting] = useState<any>(null)
   const [editing, setEditing] = useState<any>(null)
+  const [closing, setClosing] = useState<any>(null)
+  const [reopening, setReopening] = useState<any>(null)
   const [options, setOptions] = useState<any[]>([])
   const [ownerUnits, setOwnerUnits] = useState<{ label: string; value: string }[] | undefined>(
     undefined,
@@ -271,8 +274,14 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
                   <ExpiryBadge
                     endDate={row.endDate}
                     superseded={!!row.supersededAt}
+                    closed={!!row.closedAt}
                     validated={row.validationStatus === 'TERVALIDASI'}
                   />
+                  {row.closedAt && row.closedNote && (
+                    <p className="max-w-xs text-xs text-muted-foreground">
+                      Selesai: {row.closedNote}
+                    </p>
+                  )}
                 </div>
               ),
               Validasi: (
@@ -292,6 +301,24 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
               Aksi: (
                 <div className="flex flex-wrap gap-2">
                   <DocumentLink id={row.id} />
+                  {row.canClose && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setClosing(row)}
+                    >
+                      Tandai selesai
+                    </Button>
+                  )}
+                  {row.canReopen && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setReopening(row)}
+                    >
+                      Buka kembali
+                    </Button>
+                  )}
                   {row.canModify && (
                     <>
                       <Button
@@ -366,6 +393,33 @@ export default function DocumentsPage({ params }: { params: Promise<{ id: string
             )
           }
           onClose={() => setEditing(null)}
+        />
+      )}
+      {closing && (
+        <ActionModal
+          title={`Tandai selesai: "${closing.title}"?`}
+          description="Gunakan jika kerja sama tidak akan diperpanjang. Dokumen tetap tersimpan sebagai arsip, tapi tidak lagi dihitung kritis atau kedaluwarsa. Bisa dibuka kembali."
+          submitLabel="Tandai selesai"
+          fields={[
+            {
+              name: 'note',
+              label: 'Catatan (wajib)',
+              type: 'textarea',
+              required: true,
+              helpText: 'Mis. alasan kerja sama tidak dilanjutkan.',
+            },
+          ]}
+          onSubmit={async (d) => done(await markDocumentNotRenewed(closing.id, d.note))}
+          onClose={() => setClosing(null)}
+        />
+      )}
+      {reopening && (
+        <ActionModal
+          title={`Buka kembali "${reopening.title}"?`}
+          description="Dokumen kembali dipantau sesuai tanggal berakhirnya."
+          submitLabel="Buka kembali"
+          onSubmit={async () => done(await reopenDocument(reopening.id))}
+          onClose={() => setReopening(null)}
         />
       )}
       {deleting && (

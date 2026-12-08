@@ -9,6 +9,7 @@ async function main() {
     where: {
       documentType: 'MOU',
       supersededAt: null,
+      closedAt: null,
       validationStatus: { not: 'DITOLAK' },
     },
     select: {

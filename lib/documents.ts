@@ -245,6 +245,7 @@ async function checkSingleMou(
     where: {
       documentType: 'MOU',
       supersededAt: null,
+      closedAt: null,
       validationStatus: { not: 'DITOLAK' },
       cooperation: { partnerId: cooperation.partnerId },
     },

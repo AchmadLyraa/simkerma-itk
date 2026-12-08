@@ -220,6 +220,10 @@ model CooperationDocument {
 
   supersededAt DateTime? @map("superseded_at")
 
+  // Ditandai selesai oleh LPPM atau Super Admin: kerja sama tidak diperpanjang, tidak dipantau lagi.
+  closedAt   DateTime? @map("closed_at")
+  closedNote String?   @map("closed_note")
+
   renewsDocumentId String?                @map("renews_document_id")
   renews           CooperationDocument?   @relation("DocumentRenewal", fields: [renewsDocumentId], references: [id], onDelete: SetNull)
   renewedBy        CooperationDocument[]  @relation("DocumentRenewal")
