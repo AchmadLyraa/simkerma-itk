@@ -3,6 +3,7 @@ import { getExpiryStatus } from '../lib/document-status'
 import {
   mouRequirementMessage,
   pickLatestMou,
+  singleMouMessage,
   summarizePartnerDocuments,
 } from '../lib/document-rules'
 import { canChooseOwnerUnit, canInputRole, isAutoValidatedRole } from '../lib/roles'
@@ -350,6 +351,20 @@ check('pesan unit pengusul: galat hanya untuk Institut', () => {
   assert.equal(proposingUnitMessage('FACULTY'), null)
   assert.equal(proposingUnitMessage('STUDY_PROGRAM'), null)
   assert.ok(proposingUnitMessage('INSTITUTION')?.includes('tidak boleh Institut'))
+})
+
+check('satu MOU per mitra: boleh jika belum ada MOU hidup', () => {
+  assert.equal(singleMouMessage([]), null)
+  assert.equal(singleMouMessage([], 'apa-saja'), null)
+})
+check('satu MOU per mitra: MOU kedua tanpa perpanjangan ditolak', () => {
+  assert.ok(singleMouMessage(['m1'])?.includes('sudah memiliki MOU'))
+})
+check('satu MOU per mitra: perpanjangan dari MOU hidup lolos', () => {
+  assert.equal(singleMouMessage(['m1'], 'm1'), null)
+})
+check('satu MOU per mitra: perpanjangan dari dokumen yang bukan MOU hidup ditolak', () => {
+  assert.ok(singleMouMessage(['m1'], 'm2')?.includes('MOU aktif'))
 })
 
 console.log(`${passed} tes lolos.`)

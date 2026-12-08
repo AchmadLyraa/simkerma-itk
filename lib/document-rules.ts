@@ -57,6 +57,19 @@ export function mouRequirementMessage(documentType: string, partnerMouCount: num
   return `${documentType} tidak dapat dibuat: mitra ini belum memiliki MOU. Tambahkan MOU terlebih dahulu.`
 }
 
+// Satu MOU per mitra. liveMouIds = MOU mitra yang tidak ditolak dan belum diperpanjang.
+// MOU baru hanya boleh jika belum ada MOU hidup, atau sebagai perpanjangan dari MOU hidup itu.
+export function singleMouMessage(liveMouIds: string[], renewsDocumentId?: string) {
+  if (liveMouIds.length === 0) return null
+  if (!renewsDocumentId) {
+    return 'Mitra ini sudah memiliki MOU. MOU baru hanya dapat dibuat sebagai perpanjangan: pilih "Memperpanjang dokumen" dan pilih MOU yang lama.'
+  }
+  if (!liveMouIds.includes(renewsDocumentId)) {
+    return 'Perpanjangan harus mengacu ke MOU aktif milik mitra ini.'
+  }
+  return null
+}
+
 // Ringkasan satu mitra dari semua dokumen di semua kerja samanya.
 export function summarizePartnerDocuments(
   docs: PartnerDocument[],

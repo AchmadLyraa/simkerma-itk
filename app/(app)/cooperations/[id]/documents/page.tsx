@@ -91,20 +91,21 @@ function buildFields(
     {
       name: 'parentDocumentId',
       label: 'Dokumen induk (opsional)',
-      helpText: 'PKS mengacu ke MOU. IA mengacu ke MOU atau PKS.',
+      helpText:
+        'PKS mengacu ke MOU. IA mengacu ke MOU atau PKS. Boleh dari kerja sama lain milik mitra yang sama.',
       options: docs
         .filter((d) => d.documentType !== 'IA')
-        .map((d) => ({ label: `${d.documentType}: ${d.title}`, value: d.id })),
+        .map((d) => ({ label: d.label, value: d.id })),
       showIf: (d) => d.documentType === 'PKS' || d.documentType === 'IA',
     },
     {
       name: 'renewsDocumentId',
       label: 'Memperpanjang dokumen (opsional)',
       helpText:
-        'Pilih dokumen lama yang berjenis sama. Dokumen lama otomatis menjadi Diperpanjang setelah dokumen baru divalidasi LPPM.',
+        'Pilih dokumen lama yang berjenis sama. Satu mitra hanya punya satu MOU, jadi MOU baru hanya dapat dibuat sebagai perpanjangan. Dokumen lama otomatis menjadi Diperpanjang setelah dokumen baru divalidasi LPPM.',
       options: docs
         .filter((d) => !d.supersededAt)
-        .map((d) => ({ label: `${d.documentType}: ${d.title}`, value: d.id })),
+        .map((d) => ({ label: d.label, value: d.id })),
       showIf: (d) => !!d.documentType,
     },
   ]

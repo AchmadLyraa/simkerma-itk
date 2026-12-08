@@ -40,6 +40,7 @@ export async function listCooperationDocuments(
     where: { id: cooperationId },
     select: {
       name: true,
+      partnerId: true,
       organizationalUnitId: true,
       partner: { select: { name: true } },
       organizationalUnit: { select: { name: true } },
@@ -65,11 +66,19 @@ export async function listCooperationDocuments(
         renews: { select: { title: true, documentType: true } },
       },
     }),
-    // Opsi induk dan perpanjangan di form butuh SEMUA dokumen kerja sama ini, bukan satu halaman.
+    // Opsi induk dan perpanjangan di form: SEMUA dokumen semua kerja sama mitra ini (satu MOU per
+    // mitra, induk boleh lintas kerja sama), bukan satu halaman.
     prisma.cooperationDocument.findMany({
-      where: { cooperationId },
+      where: { cooperation: { partnerId: cooperation.partnerId } },
       orderBy: { createdAt: 'desc' },
-      select: { id: true, documentType: true, title: true, supersededAt: true },
+      select: {
+        id: true,
+        cooperationId: true,
+        documentType: true,
+        title: true,
+        supersededAt: true,
+        cooperation: { select: { name: true } },
+      },
     }),
   ])
   return {
@@ -89,7 +98,16 @@ export async function listCooperationDocuments(
         canModify: canModify(role, ownerInScope, d.validationStatus),
       }
     }),
-    options,
+    options: options.map((d) => ({
+      id: d.id,
+      documentType: d.documentType,
+      title: d.title,
+      supersededAt: d.supersededAt,
+      label:
+        d.cooperationId === cooperationId
+          ? `${d.documentType}: ${d.title}`
+          : `${d.documentType}: ${d.title} (kerja sama ${d.cooperation.name})`,
+    })),
     total,
     page,
     pageSize,

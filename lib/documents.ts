@@ -10,7 +10,7 @@ import { canChooseOwnerUnit, isAutoValidatedRole } from '@/lib/roles'
 import { proposingUnitMessage } from '@/lib/org-tree'
 import { writeAuditLog } from '@/lib/audit'
 import { deleteObject, putObject, signedDownloadUrl } from '@/lib/s3'
-import { mouRequirementMessage } from '@/lib/document-rules'
+import { mouRequirementMessage, singleMouMessage } from '@/lib/document-rules'
 
 type Scope = Awaited<ReturnType<typeof requireScope>>
 export type DocumentSource = 'LINK' | 'UPLOAD'
@@ -101,7 +101,7 @@ function optionalDate(formData: FormData, name: string) {
 }
 
 // Aturan induk: MOU tanpa induk; PKS hanya ke MOU; IA ke MOU atau PKS.
-// Induk harus satu kerja sama; tanggal anak tidak boleh keluar dari rentang induk.
+// Induk harus satu mitra (boleh beda kerja sama); tanggal anak tidak boleh keluar dari rentang induk.
 export async function checkParentDocument(input: {
   cooperationId: string
   documentType: string
@@ -113,13 +113,25 @@ export async function checkParentDocument(input: {
   if (!parentDocumentId) return
   if (documentType === 'MOU') throw new Error('MOU tidak boleh memiliki dokumen induk')
 
-  const parent = await prisma.cooperationDocument.findUnique({
-    where: { id: parentDocumentId },
-    select: { cooperationId: true, documentType: true, startDate: true, endDate: true },
-  })
+  const [parent, own] = await Promise.all([
+    prisma.cooperationDocument.findUnique({
+      where: { id: parentDocumentId },
+      select: {
+        documentType: true,
+        startDate: true,
+        endDate: true,
+        cooperation: { select: { partnerId: true } },
+      },
+    }),
+    prisma.cooperation.findUnique({
+      where: { id: input.cooperationId },
+      select: { partnerId: true },
+    }),
+  ])
   if (!parent) throw new Error('Dokumen induk tidak ditemukan')
-  if (parent.cooperationId !== input.cooperationId) {
-    throw new Error('Dokumen induk harus berada pada kerja sama yang sama')
+  if (!own) throw new Error('NOT_FOUND')
+  if (parent.cooperation.partnerId !== own.partnerId) {
+    throw new Error('Dokumen induk harus berada pada mitra yang sama')
   }
   if (documentType === 'PKS' && parent.documentType !== 'MOU') {
     throw new Error('PKS hanya boleh mengacu ke MOU')
@@ -135,25 +147,46 @@ export async function checkParentDocument(input: {
   }
 }
 
-// Perpanjangan: dokumen lama satu kerja sama, jenis sama, dan belum diperpanjang.
+// Perpanjangan: dokumen lama satu mitra, jenis sama, belum diperpanjang, dan belum punya
+// perpanjangan lain yang diajukan atau tervalidasi.
 async function checkRenewal(input: {
   cooperationId: string
   documentType: string
   renewsDocumentId?: string
 }) {
   if (!input.renewsDocumentId) return
-  const old = await prisma.cooperationDocument.findUnique({
-    where: { id: input.renewsDocumentId },
-    select: { cooperationId: true, documentType: true, supersededAt: true },
-  })
+  const [old, own, pending] = await Promise.all([
+    prisma.cooperationDocument.findUnique({
+      where: { id: input.renewsDocumentId },
+      select: {
+        documentType: true,
+        supersededAt: true,
+        cooperation: { select: { partnerId: true } },
+      },
+    }),
+    prisma.cooperation.findUnique({
+      where: { id: input.cooperationId },
+      select: { partnerId: true },
+    }),
+    prisma.cooperationDocument.count({
+      where: {
+        renewsDocumentId: input.renewsDocumentId,
+        validationStatus: { not: 'DITOLAK' },
+      },
+    }),
+  ])
   if (!old) throw new Error('Dokumen yang diperpanjang tidak ditemukan')
-  if (old.cooperationId !== input.cooperationId) {
-    throw new Error('Dokumen yang diperpanjang harus pada kerja sama yang sama')
+  if (!own) throw new Error('NOT_FOUND')
+  if (old.cooperation.partnerId !== own.partnerId) {
+    throw new Error('Dokumen yang diperpanjang harus pada mitra yang sama')
   }
   if (old.documentType !== input.documentType) {
     throw new Error('Perpanjangan harus berjenis sama dengan dokumen lama')
   }
   if (old.supersededAt) throw new Error('Dokumen tersebut sudah diperpanjang')
+  if (pending > 0) {
+    throw new Error('Dokumen tersebut sudah memiliki perpanjangan yang diajukan atau divalidasi.')
+  }
 }
 
 // Fakultas tempat sebuah unit berada (unit itu sendiri jika FACULTY). Kerja sama milik Institut
@@ -192,6 +225,35 @@ async function checkPartnerHasMou(cooperationId: string, documentType: string) {
     },
   })
   const message = mouRequirementMessage(documentType, mouCount)
+  if (message) throw new Error(message)
+}
+
+// Satu MOU per mitra: MOU baru hanya sebagai perpanjangan dari MOU hidup
+// (tidak ditolak dan belum diperpanjang) milik mitra itu.
+async function checkSingleMou(
+  cooperationId: string,
+  documentType: string,
+  renewsDocumentId?: string,
+) {
+  if (documentType !== 'MOU') return
+  const cooperation = await prisma.cooperation.findUnique({
+    where: { id: cooperationId },
+    select: { partnerId: true },
+  })
+  if (!cooperation) throw new Error('NOT_FOUND')
+  const live = await prisma.cooperationDocument.findMany({
+    where: {
+      documentType: 'MOU',
+      supersededAt: null,
+      validationStatus: { not: 'DITOLAK' },
+      cooperation: { partnerId: cooperation.partnerId },
+    },
+    select: { id: true },
+  })
+  const message = singleMouMessage(
+    live.map((d) => d.id),
+    renewsDocumentId,
+  )
   if (message) throw new Error(message)
 }
 
@@ -275,6 +337,7 @@ export async function saveCooperationDocument(scope: Scope, formData: FormData) 
     endDate,
   })
   await checkPartnerHasMou(cooperationId, documentType)
+  await checkSingleMou(cooperationId, documentType, renewsDocumentId)
 
   const { fileUrl, filePath, mimeType, fileSize } = await readFileInput(
     formData,

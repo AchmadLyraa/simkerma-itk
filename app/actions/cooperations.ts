@@ -300,6 +300,25 @@ export async function deleteCooperation(id: string) {
   return safe(async () => {
     const scope = await requireScope()
     const { existing, ids } = await findWritable(id, scope)
+    // Dokumen kerja sama ini boleh menjadi induk atau pendahulu dokumen di kerja sama lain milik
+    // mitra yang sama. Menghapusnya diam-diam melepas induk, atau membuat dokumen lama tidak
+    // dipantau lagi karena masih tertandai diperpanjang.
+    const [childrenElsewhere, renewalsElsewhere, renewsElsewhere] = await Promise.all([
+      prisma.cooperationDocument.count({
+        where: { cooperationId: { not: id }, parent: { cooperationId: id } },
+      }),
+      prisma.cooperationDocument.count({
+        where: { cooperationId: { not: id }, renews: { cooperationId: id } },
+      }),
+      prisma.cooperationDocument.count({
+        where: { cooperationId: id, renews: { cooperationId: { not: id } } },
+      }),
+    ])
+    if (childrenElsewhere + renewalsElsewhere + renewsElsewhere > 0) {
+      throw new Error(
+        'Kerja sama ini memegang dokumen yang menjadi induk atau pendahulu dokumen di kerja sama lain, atau memperpanjang dokumen di kerja sama lain. Hapus dokumen tersebut satu per satu lewat halaman dokumen supaya induk dan status perpanjangannya tetap benar.',
+      )
+    }
     if (!isAdmin(String(scope.role))) {
       const otherUnitDocuments = ids
         ? await prisma.cooperationDocument.count({
