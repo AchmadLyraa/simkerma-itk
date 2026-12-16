@@ -17,7 +17,13 @@ import { Pagination, usePagination } from '@/components/pagination'
 import { Button } from '@/components/ui/button'
 import { inputClass } from '@/components/ui/field-styles'
 import { cn } from '@/lib/utils'
-import { expiryBadgeClass, expiryLabel, getExpiryStatus } from '@/lib/document-status'
+import {
+  expiryBadgeClass,
+  expiryLabel,
+  expiryTextClass,
+  getExpiryStatus,
+  remainingLabel,
+} from '@/lib/document-status'
 import type { DashboardDocumentType, DashboardFilters } from '@/lib/dashboard-filters'
 import { BarChart, ColumnChart, DonutChart, SplitBar } from '@/components/charts'
 import { unitTypeLabel } from '@/lib/roles'
@@ -128,6 +134,7 @@ function ExpiryList({
       <div className="divide-y">
         {rows.map((item) => {
           const status = getExpiryStatus(item.endDate)
+          const remaining = remainingLabel(item.endDate)
           return (
             <div
               className="flex items-center gap-4 px-5 py-4"
@@ -148,7 +155,11 @@ function ExpiryList({
                   {item.ownerUnit?.name ?? item.cooperation.organizationalUnit.name}
                 </p>
                 <p className="truncate text-xs text-muted-foreground">
-                  berakhir {item.endDate ? formatDate(item.endDate) : '-'}
+                  berakhir{' '}
+                  <span className={expiryTextClass[status]}>
+                    {item.endDate ? formatDate(item.endDate) : '-'}
+                  </span>
+                  {remaining && <span className={expiryTextClass[status]}> · {remaining}</span>}
                 </p>
               </div>
               <span
@@ -181,21 +192,17 @@ function ExpiryList({
 }
 
 // Rekap tahunan: dokumen tervalidasi per tahun terbit, mengikuti filter tahun di atas.
-function YearChart({
-  rows,
-  label,
-}: {
-  rows: { year: number; count: number }[]
-  label: string
-}) {
+function YearChart({ rows }: { rows: { year: number; count: number }[] }) {
   const total = rows.reduce((sum, row) => sum + row.count, 0)
   return (
     <section className={cn(cardClass, 'mt-6')}>
       <div className="border-b px-5 py-4">
         <h2 className="text-base font-semibold">Rekap tahunan</h2>
         <p className="mt-1 text-xs text-muted-foreground">
-          Dokumen tervalidasi per tahun terbit (tahun mulai jika tanggal terbit kosong), {label}.
-          Total: {total}.
+          Dokumen tervalidasi per tahun terbit. Total: {total}.
+        </p>
+        <p className="text-xs text-muted-foreground">
+          Jika tanggal terbit kosong, dipakai tanggal mulai berlaku.
         </p>
       </div>
       <div className="px-5 py-4">
@@ -339,19 +346,19 @@ export default function Dashboard() {
       label: 'MOU',
       value: summary.mou,
       icon: FileText,
-      note: 'Tervalidasi, termasuk yang kedaluwarsa. Tidak termasuk yang diperpanjang atau selesai',
+      note: 'Tervalidasi. Yang kedaluwarsa ikut dihitung',
     },
     {
       label: 'PKS',
       value: summary.pks,
       icon: Handshake,
-      note: 'Tervalidasi, termasuk yang kedaluwarsa. Tidak termasuk yang diperpanjang atau selesai',
+      note: 'Tervalidasi. Yang kedaluwarsa ikut dihitung',
     },
     {
       label: 'Kegiatan berjalan',
       value: summary.activitiesOngoing,
       icon: ListChecks,
-      note: 'Kegiatan berstatus Berjalan',
+      note: 'Berstatus Berjalan',
     },
   ]
 
@@ -359,27 +366,33 @@ export default function Dashboard() {
 
   const statCards = [
     {
-      label: 'Dokumen aktif',
-      value: expiry.active,
-      note: 'Tervalidasi, berlaku lebih dari 6 bulan',
+      label: 'Masih berlaku',
+      value: expiry.valid,
+      note: `${expiry.active} aman · ${expiry.soon} segera habis · ${expiry.critical} kritis`,
       tone: 'text-emerald-700',
     },
     {
       label: 'Segera habis',
       value: expiry.soon,
-      note: `${expiry.critical} kritis (3 bulan atau kurang)`,
-      tone: expiry.critical > 0 ? 'text-red-600' : 'text-amber-700',
+      note: 'Berakhir dalam 3 sampai 6 bulan',
+      tone: 'text-amber-700',
+    },
+    {
+      label: 'Kritis',
+      value: expiry.critical,
+      note: 'Berakhir dalam 3 bulan atau kurang',
+      tone: expiry.critical > 0 ? 'text-red-600' : 'text-muted-foreground',
     },
     {
       label: 'Kedaluwarsa',
       value: expiry.expired,
-      note: 'Sudah melewati tanggal berakhir',
+      note: 'Sudah lewat tanggal berakhir',
       tone: 'text-red-900',
     },
     {
       label: 'Menunggu validasi',
       value: summary.pendingValidation,
-      note: 'Dokumen belum divalidasi LPPM',
+      note: `${summary.pendingDocuments} dokumen · ${summary.pendingReports} laporan kegiatan`,
       tone: 'text-amber-700',
     },
   ]
@@ -390,19 +403,19 @@ export default function Dashboard() {
       label: 'Dokumen dibuat',
       value: created.total,
       icon: CalendarDays,
-      note: `${yearLabel}: MOU ${created.mou} · PKS ${created.pks} · IA ${created.ia}`,
+      note: `MOU ${created.mou} · PKS ${created.pks} · IA ${created.ia}`,
     },
     {
       label: 'Mitra dengan kegiatan',
       value: summary.partnersWithActivity.count,
       icon: Building2,
-      note: `dari ${summary.partnersWithActivity.of} mitra, ${yearLabel} (PKS terbit atau kegiatan mulai)`,
+      note: `dari ${summary.partnersWithActivity.of} mitra (PKS terbit atau kegiatan mulai di periode ini)`,
     },
     {
       label: 'Kegiatan aktif',
       value: summary.activeActivitiesTotal,
       icon: ListChecks,
-      note: `Tidak dibatalkan, periodenya beririsan dengan ${yearLabel}`,
+      note: 'Tidak dibatalkan dan berjalan di periode ini',
     },
   ]
 
@@ -422,7 +435,7 @@ export default function Dashboard() {
     >
       <PageHeader
         title="Ringkasan"
-        description={`Mitra, dokumen, kegiatan, dan masa berlaku ${scopeText}. Mitra yang dinonaktifkan tidak dihitung.`}
+        description={`Data ${scopeText}. Mitra nonaktif tidak dihitung.`}
         actions={
           summary.scope.canToggle ? (
             <div className="flex gap-2">
@@ -492,9 +505,12 @@ export default function Dashboard() {
             onChange={setProdiId}
           />
         </div>
-        <p className="mb-3 mt-4 border-t pt-4 text-xs font-medium text-muted-foreground">
-          Filter tahun (berlaku untuk dokumen dibuat, kegiatan, dan rekap tahunan)
-        </p>
+        <div className="mb-3 mt-4 border-t pt-4">
+          <p className="text-xs font-medium text-muted-foreground">Filter tahun</p>
+          <p className="text-xs text-muted-foreground">
+            Mengubah kartu periode terpilih, rekap tahunan, dan kegiatan per unit.
+          </p>
+        </div>
         <div className="grid items-end gap-3 sm:grid-cols-3">
           <UnitSelect
             label="Dari tahun"
@@ -543,7 +559,7 @@ export default function Dashboard() {
 
       <div className="mt-6 flex flex-wrap items-center gap-2">
         <span className="text-xs font-medium text-muted-foreground">
-          Jenis dokumen pada kartu status dan grafik:
+          Jenis dokumen untuk kartu status dan donat:
         </span>
         {(
           [
@@ -566,7 +582,7 @@ export default function Dashboard() {
         ))}
       </div>
 
-      <section className="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="mt-3 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         {statCards.map((card) => (
           <div
             key={card.label}
@@ -580,8 +596,7 @@ export default function Dashboard() {
       </section>
       {expiry.noDate > 0 && (
         <p className="mt-2 text-xs text-muted-foreground">
-          {expiry.noDate} dokumen (umumnya IA) tidak memiliki tanggal berakhir, jadi masa
-          berlakunya tidak dipantau.
+          {expiry.noDate} dokumen (umumnya IA) tidak punya tanggal berakhir, jadi tidak dipantau.
         </p>
       )}
 
@@ -608,20 +623,20 @@ export default function Dashboard() {
 
       <section className={cn(cardClass, 'mt-6')}>
         <div className="border-b px-5 py-4">
-          <h2 className="text-base font-semibold">Status dokumen</h2>
+          <h2 className="text-base font-semibold">Komposisi dokumen</h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            Komposisi {documentType ? `dokumen ${documentType}` : 'semua dokumen kerja sama'} di{' '}
-            {scopeText}, apa pun status validasinya.
+            {documentType ? `Dokumen ${documentType}` : 'Semua dokumen kerja sama'} di {scopeText}.
           </p>
+          <p className="text-xs text-muted-foreground">Satu dokumen masuk satu kelompok.</p>
         </div>
         <div className="p-5">
           <DonutChart
             centerLabel="dokumen"
             slices={[
-              { label: 'Aktif (lebih dari 6 bulan)', value: expiry.active, tone: 'emerald' },
+              { label: 'Berlaku lebih dari 6 bulan', value: expiry.active, tone: 'emerald' },
               {
                 label: 'Segera habis (3 sampai 6 bulan)',
-                value: expiry.soon - expiry.critical,
+                value: expiry.soon,
                 tone: 'amber',
               },
               { label: 'Kritis (3 bulan atau kurang)', value: expiry.critical, tone: 'red' },
@@ -633,17 +648,20 @@ export default function Dashboard() {
                 value: summary.closedDocuments,
                 tone: 'teal',
               },
+              { label: 'Ditolak LPPM', value: summary.rejectedDocuments, tone: 'orange' },
               {
-                label: 'Ditolak atau diperpanjang',
+                label: 'Sudah diperpanjang',
                 value: Math.max(
                   0,
                   summary.documents -
                     (expiry.active +
                       expiry.soon +
+                      expiry.critical +
                       expiry.expired +
                       expiry.noDate +
                       summary.pendingDocuments +
-                      summary.closedDocuments),
+                      summary.closedDocuments +
+                      summary.rejectedDocuments),
                 ),
                 tone: 'violet',
               },
@@ -652,24 +670,21 @@ export default function Dashboard() {
         </div>
       </section>
 
-      <YearChart
-        rows={summary.yearSeries}
-        label={yearLabel}
-      />
+      <YearChart rows={summary.yearSeries} />
 
       <ExpiryList
         kind="KRITIS"
         filters={filters}
-        title="Segera berakhir"
-        note="Dokumen tervalidasi yang berakhir dalam 3 bulan (kritis). Klik untuk membuka detail mitra."
+        title="Dokumen kritis"
+        note="Tervalidasi dan berakhir dalam 3 bulan. Klik untuk melihat mitranya."
         emptyText="Tidak ada dokumen yang berakhir dalam 3 bulan."
       />
 
       <ExpiryList
         kind="KEDALUWARSA"
         filters={filters}
-        title="Kedaluwarsa"
-        note="Dokumen tervalidasi yang sudah melewati tanggal berakhir, belum diperpanjang, dan belum ditandai selesai."
+        title="Dokumen kedaluwarsa"
+        note="Tervalidasi, sudah lewat tanggal berakhir, belum diperpanjang atau ditandai selesai."
         emptyText="Tidak ada dokumen kedaluwarsa."
       />
 
@@ -677,12 +692,18 @@ export default function Dashboard() {
         <section className={cn(cardClass, 'mt-6')}>
           <div className="border-b px-5 py-4">
             <h2 className="text-base font-semibold">Mitra, kerja sama, dan dokumen per unit</h2>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Angka tiap baris milik unit itu sendiri, tidak dijumlahkan dengan unit di bawahnya.
-              MOU, PKS, dan IA: tervalidasi, belum diperpanjang, dan belum ditandai selesai, dihitung
-              ke unit pengusul.
-              Mitra: mitra unik dari kerja sama milik unit atau dokumen yang diusulkan unit itu.
-            </p>
+            <ul className="mt-1 space-y-0.5 text-xs text-muted-foreground">
+              <li>
+                Angka tiap baris milik unit itu sendiri, tidak dijumlahkan dengan unit di bawahnya.
+              </li>
+              <li>
+                MOU, PKS, IA: tervalidasi, belum diperpanjang atau selesai, dihitung ke unit
+                pengusul.
+              </li>
+              <li>
+                Mitra: mitra unik dari kerja sama milik unit atau dokumen yang diusulkan unit itu.
+              </li>
+            </ul>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[640px] text-left text-sm">
@@ -729,19 +750,21 @@ export default function Dashboard() {
         <section className={cn(cardClass, 'mt-6')}>
           <div className="border-b px-5 py-4">
             <h2 className="text-base font-semibold">Rincian per unit</h2>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Dokumen tervalidasi di bawah {summary.breakdownBase}, dihitung ke unit pengusul
-              (tanpa yang diperpanjang atau selesai). Aktif = belum berakhir, tidak aktif =
-              kedaluwarsa.
-            </p>
+            <ul className="mt-1 space-y-0.5 text-xs text-muted-foreground">
+              <li>
+                Di bawah {summary.breakdownBase}. Dokumen tervalidasi, dihitung ke unit pengusul.
+              </li>
+              <li>Belum berakhir = masih berlaku, termasuk yang segera habis dan kritis.</li>
+              <li>Kedaluwarsa = sudah lewat tanggal berakhir.</li>
+            </ul>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[480px] text-left text-sm">
               <thead className="border-b bg-muted/50 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 <tr>
                   <th className="px-5 py-3">Unit</th>
-                  <th className="px-5 py-3">Aktif</th>
-                  <th className="px-5 py-3">Tidak aktif</th>
+                  <th className="px-5 py-3">Belum berakhir</th>
+                  <th className="px-5 py-3">Kedaluwarsa</th>
                   <th className="px-5 py-3">Proporsi</th>
                 </tr>
               </thead>
@@ -773,7 +796,7 @@ export default function Dashboard() {
           <div>
             <h2 className="text-base font-semibold">Mitra baru (30 hari terakhir)</h2>
             <p className="mt-1 text-xs text-muted-foreground">
-              Mitra aktif milik {scopeText} yang ditambahkan dalam 30 hari terakhir, maksimal 10.
+              Mitra aktif milik {scopeText}, maksimal 10.
             </p>
           </div>
           <div className="relative w-full md:w-72">

@@ -42,6 +42,39 @@ export const expiryBadgeClass: Record<ExpiryStatus, string> = {
   TANPA_TANGGAL: 'bg-slate-100 text-slate-600 ring-slate-200',
 }
 
+// Warna teks tanggal berakhir: makin mendesak makin mencolok.
+export const expiryTextClass: Record<ExpiryStatus, string> = {
+  KEDALUWARSA: 'font-semibold text-red-900',
+  KRITIS: 'font-semibold text-red-600',
+  SEGERA_HABIS: 'font-medium text-amber-700',
+  AKTIF: 'text-muted-foreground',
+  TANPA_TANGGAL: 'text-muted-foreground',
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+// Sisa waktu dalam kata: "20 hari lagi", "4 bulan lagi", "lewat 31 hari". null jika tanpa tanggal.
+export function remainingLabel(
+  endDate: Date | string | null | undefined,
+  now: Date = new Date(),
+): string | null {
+  if (!endDate) return null
+  const diff = new Date(endDate).getTime() - now.getTime()
+  if (Number.isNaN(diff)) return null
+  if (diff >= 0) {
+    const days = Math.ceil(diff / DAY_MS)
+    if (days <= 0) return 'berakhir hari ini'
+    if (days < 60) return `${days} hari lagi`
+    if (days < 365) return `${Math.floor(days / 30)} bulan lagi`
+    return `${Math.floor(days / 365)} tahun lagi`
+  }
+  const ago = Math.floor(-diff / DAY_MS)
+  if (ago < 1) return 'berakhir hari ini'
+  if (ago < 60) return `lewat ${ago} hari`
+  if (ago < 365) return `lewat ${Math.floor(ago / 30)} bulan`
+  return `lewat ${Math.floor(ago / 365)} tahun`
+}
+
 export type ValidationStatus = 'MENUNGGU_VALIDASI' | 'TERVALIDASI' | 'DITOLAK'
 
 export const validationLabel: Record<ValidationStatus, string> = {

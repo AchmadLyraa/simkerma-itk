@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
-import { getExpiryStatus } from '../lib/document-status'
+import { getExpiryStatus, remainingLabel } from '../lib/document-status'
 import {
+  futureIssueDateMessage,
   mouRequirementMessage,
   pickLatestMou,
   singleMouMessage,
@@ -396,6 +397,38 @@ check('mitra: PKS yang selesai tidak dihitung', () => {
     now,
   )
   assert.equal(summary.pksCount, 1)
+})
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+check('sisa waktu: hari ke depan', () => {
+  assert.equal(remainingLabel(new Date(2026, 11, 25), now), '20 hari lagi')
+})
+check('sisa waktu: bulan dan tahun ke depan', () => {
+  assert.equal(remainingLabel(new Date(2027, 3, 5), now), '4 bulan lagi')
+  assert.equal(remainingLabel(new Date(now.getTime() + 400 * DAY_MS), now), '1 tahun lagi')
+})
+check('sisa waktu: hari ini dan yang sudah lewat', () => {
+  assert.equal(remainingLabel(now, now), 'berakhir hari ini')
+  assert.equal(remainingLabel(new Date(now.getTime() - 30 * DAY_MS), now), 'lewat 30 hari')
+  assert.equal(remainingLabel(new Date(now.getTime() - 90 * DAY_MS), now), 'lewat 3 bulan')
+  assert.equal(remainingLabel(new Date(now.getTime() - 400 * DAY_MS), now), 'lewat 1 tahun')
+})
+check('sisa waktu: tanpa tanggal = null', () => {
+  assert.equal(remainingLabel(null, now), null)
+  assert.equal(remainingLabel(undefined, now), null)
+})
+check('tanggal terbit di masa depan ditolak', () => {
+  const message = futureIssueDateMessage(new Date(now.getTime() + 30 * DAY_MS), now)
+  assert.ok(message?.includes('tidak boleh setelah hari ini'))
+})
+check('tanggal terbit hari ini, kemarin, dan kosong lolos', () => {
+  assert.equal(futureIssueDateMessage(now, now), null)
+  assert.equal(futureIssueDateMessage(new Date(now.getTime() - DAY_MS), now), null)
+  assert.equal(futureIssueDateMessage(null, now), null)
+})
+check('tanggal terbit: toleransi satu hari untuk zona waktu', () => {
+  assert.equal(futureIssueDateMessage(new Date(now.getTime() + 12 * 60 * 60 * 1000), now), null)
 })
 
 console.log(`${passed} tes lolos.`)

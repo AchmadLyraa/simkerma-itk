@@ -10,7 +10,11 @@ import { canChooseOwnerUnit, isAutoValidatedRole } from '@/lib/roles'
 import { proposingUnitMessage } from '@/lib/org-tree'
 import { writeAuditLog } from '@/lib/audit'
 import { deleteObject, putObject, signedDownloadUrl } from '@/lib/s3'
-import { mouRequirementMessage, singleMouMessage } from '@/lib/document-rules'
+import {
+  futureIssueDateMessage,
+  mouRequirementMessage,
+  singleMouMessage,
+} from '@/lib/document-rules'
 
 type Scope = Awaited<ReturnType<typeof requireScope>>
 export type DocumentSource = 'LINK' | 'UPLOAD'
@@ -274,6 +278,8 @@ export async function saveCooperationDocument(scope: Scope, formData: FormData) 
   const issueDate = optionalDate(formData, 'issueDate')
   const startDate = optionalDate(formData, 'startDate')
   const endDate = optionalDate(formData, 'endDate')
+  const futureMessage = futureIssueDateMessage(issueDate)
+  if (futureMessage) throw new Error(futureMessage)
   if (!endDate && (documentType === 'MOU' || documentType === 'PKS')) {
     throw new Error('Tanggal berakhir wajib diisi untuk MOU dan PKS')
   }

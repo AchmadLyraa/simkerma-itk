@@ -138,7 +138,8 @@ async function main() {
           where: { cooperationId: cooperation.id, title },
           select: { id: true, endDate: true },
         })
-        const start = addMonthsTo(mou.startDate, 2 + n)
+        // Tanggal mulai IA tidak melewati hari ini.
+        const start = earlier(addMonthsTo(mou.startDate, 2 + n), today())
         // IA punya masa berlaku sendiri, tidak melewati tanggal berakhir MoU induknya.
         const end = earlier(mou.endDate, addMonthsTo(today(), 8 + n * 6 + (i % 4) * 3))
         if (exists) {
@@ -262,8 +263,18 @@ async function main() {
     }
   }
 
+  // Tanggal terbit tidak boleh di masa depan: rapikan dokumen demo lama yang terlanjur begitu.
+  // Hanya kolom tanggal terbit; tanggal mulai berlaku di masa depan tetap sah.
+  const repaired = await prisma.cooperationDocument.updateMany({
+    where: {
+      fileUrl: { startsWith: 'https://example.com/dokumen/' },
+      issueDate: { gt: today() },
+    },
+    data: { issueDate: today() },
+  })
+
   console.log(
-    `Seed besar selesai: ${newDocuments} dokumen, ${newActivities} kegiatan, ${newParticipants} peserta, ${newEvidence} laporan kegiatan baru, ${updatedDocuments} IA dilengkapi tanggal berakhir.`,
+    `Seed besar selesai: ${newDocuments} dokumen, ${newActivities} kegiatan, ${newParticipants} peserta, ${newEvidence} laporan kegiatan baru, ${updatedDocuments} IA dilengkapi tanggal berakhir, ${repaired.count} tanggal terbit dirapikan.`,
   )
 }
 

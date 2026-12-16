@@ -13,7 +13,12 @@ import { getPartnerCategories } from '@/app/actions/partners'
 import { getCooperationFilterOptions } from '@/app/actions/cooperations'
 import { errorMessage } from '@/lib/error-message'
 import { DEFAULT_PAGE_SIZE } from '@/lib/pagination'
-import { expiryBadgeClass, expiryLabel } from '@/lib/document-status'
+import {
+  expiryBadgeClass,
+  expiryLabel,
+  expiryTextClass,
+  remainingLabel,
+} from '@/lib/document-status'
 import type { PartnerOverviewFilters } from '@/lib/document-rules'
 import { cn } from '@/lib/utils'
 
@@ -248,7 +253,16 @@ export function PartnerOverviewTable() {
                 )}
                 {row.mouEndDate && (
                   <p className="text-xs text-muted-foreground">
-                    Berakhir {formatDate(row.mouEndDate)}
+                    Berakhir{' '}
+                    <span className={row.mouStatus ? expiryTextClass[row.mouStatus] : undefined}>
+                      {formatDate(row.mouEndDate)}
+                    </span>
+                    {row.mouStatus && remainingLabel(row.mouEndDate) && (
+                      <span className={expiryTextClass[row.mouStatus]}>
+                        {' '}
+                        · {remainingLabel(row.mouEndDate)}
+                      </span>
+                    )}
                   </p>
                 )}
                 {row.pendingCount > 0 && (

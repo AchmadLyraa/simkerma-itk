@@ -1,4 +1,10 @@
-import { expiryBadgeClass, expiryLabel, getExpiryStatus } from '@/lib/document-status'
+import {
+  expiryBadgeClass,
+  expiryLabel,
+  expiryTextClass,
+  getExpiryStatus,
+  remainingLabel,
+} from '@/lib/document-status'
 
 const base = 'inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium ring-1'
 
@@ -25,5 +31,15 @@ export function ExpiryBadge({
     return <span className={`${base} bg-muted text-muted-foreground ring-border`}>Belum dipantau</span>
   }
   const status = getExpiryStatus(endDate)
-  return <span className={`${base} ${expiryBadgeClass[status]}`}>{expiryLabel[status]}</span>
+  // Sisa waktu hanya untuk yang mendesak: segera habis, kritis, dan kedaluwarsa.
+  const remaining =
+    status === 'KEDALUWARSA' || status === 'KRITIS' || status === 'SEGERA_HABIS'
+      ? remainingLabel(endDate)
+      : null
+  return (
+    <>
+      <span className={`${base} ${expiryBadgeClass[status]}`}>{expiryLabel[status]}</span>
+      {remaining && <p className={`text-xs ${expiryTextClass[status]}`}>{remaining}</p>}
+    </>
+  )
 }

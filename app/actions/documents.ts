@@ -12,6 +12,7 @@ import { writeAuditLog } from '@/lib/audit'
 import { safe } from '@/lib/error-message'
 import { deleteObject } from '@/lib/s3'
 import { checkParentDocument } from '@/lib/documents'
+import { futureIssueDateMessage } from '@/lib/document-rules'
 import { resolvePage, type PaginationInput } from '@/lib/pagination'
 
 // Pemilik unit boleh ubah/hapus selama belum tervalidasi. LPPM dan Super Admin boleh semuanya.
@@ -195,6 +196,8 @@ export async function updateCooperationDocument(
     const issueDate = parseDate(input.issueDate)
     const startDate = parseDate(input.startDate)
     const endDate = parseDate(input.endDate)
+    const futureMessage = futureIssueDateMessage(issueDate)
+    if (futureMessage) throw new Error(futureMessage)
     if (startDate && endDate && endDate < startDate) {
       throw new Error('Tanggal berakhir tidak boleh sebelum tanggal mulai')
     }

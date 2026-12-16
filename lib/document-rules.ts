@@ -75,6 +75,19 @@ export function singleMouMessage(liveMouIds: string[], renewsDocumentId?: string
   return null
 }
 
+// Tanggal terbit tidak boleh di masa depan (toleransi satu hari untuk selisih zona waktu).
+// Tanggal mulai berlaku di masa depan tetap boleh.
+export function futureIssueDateMessage(
+  issueDate: Date | null | undefined,
+  now: Date = new Date(),
+) {
+  if (!issueDate) return null
+  if (issueDate.getTime() > now.getTime() + 24 * 60 * 60 * 1000) {
+    return 'Tanggal terbit tidak boleh setelah hari ini. Pakai tanggal mulai berlaku untuk tanggal di masa depan.'
+  }
+  return null
+}
+
 // Ringkasan satu mitra dari semua dokumen di semua kerja samanya.
 export function summarizePartnerDocuments(
   docs: PartnerDocument[],
